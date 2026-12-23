@@ -1,7 +1,7 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "api", "runtimeExecutable": ".venv/bin/uvicorn", "runtimeArgs": ["tacticaleye_api.main:app", "--port", "8000"], "port": 8000 },
+    { "name": "api", "runtimeExecutable": ".venv/bin/uvicorn", "runtimeArgs": ["tacticaleye_api.main:app", "--reload", "--reload-dir", "api", "--port", "8000"], "port": 8000 },
     { "name": "dashboard", "runtimeExecutable": "npm", "runtimeArgs": ["--prefix", "dashboard", "run", "dev"], "port": 3000 }
   ]
 }

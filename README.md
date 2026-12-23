@@ -1,7 +1,7 @@
 # C9 TacticalEye
 
-VALORANT visual scouting platform. See [PRD.md](PRD.md). Current state: match data loads into DuckDB and the Scout view shows heatmaps, utility spots
-and Operator profiles.
+VALORANT visual scouting platform. See [PRD.md](PRD.md). Current state: match data loads into DuckDB and the Scout view shows heatmaps, utility spots,
+Operator profiles and anti-strat cards with a Markdown export.
 Other modes are not built. Minimaps load from valorant-api.com, so the dashboard needs a connection.
 
 ## Setup

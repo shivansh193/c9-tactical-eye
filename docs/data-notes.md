@@ -40,3 +40,15 @@ did not close properly. Bench players with all-zero stats are left out on purpos
   and the other weights are rescaled.
 - Threat level is the average of first-kill rank, aggression and kill-round rank.
   These definitions and thresholds are our choices and are not validated.
+
+## Anti-strat
+
+- Gate: at least 12 rounds and a 45% share. Below 12 (but at least 5) is greyed out.
+- Site preference uses plants and needs a share 10 points above an even split.
+  Rounds where they never planted are not counted, so it says nothing about fakes.
+- Confidence is "high" at 30+ rounds with a range no wider than 30 points.
+- Ranked by the low end of the Wilson range, reduced if the habit faded in the
+  last 5 maps.
+- Area names are the nearest map callout to the spot, so they can be approximate.
+- Counters are general text written per ability type, not tested advice.
+  Edit `api/tacticaleye_api/counters.py` with a coach's input.

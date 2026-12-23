@@ -61,3 +61,21 @@ export type Profile = Operator & {
   spots: { x: number; y: number; kills: number; share: number; first_kills: number }[];
   buy_rounds: Record<string, [number, number]>;
 };
+
+export type Tendency = {
+  kind: "utility" | "site" | "operator" | "pistol_loss" | "opening";
+  side: "ATK" | "DEF";
+  title: string;
+  counter: string;
+  hits: number;
+  trials: number;
+  share: number;
+  low: number;
+  high: number;
+  confidence: "high" | "medium" | "limited";
+  recent_hits: number;
+  recent_trials: number;
+  by_buy: Record<string, [number, number]>;
+  x: number | null;
+  y: number | null;
+};

@@ -10,9 +10,11 @@ import type {
   Player,
   Profile,
   Team,
+  Tendency,
 } from "@/lib/api";
 import { agentColor, heatLayers, LAYERS, markerLayers, type LayerId } from "@/lib/layers";
 import { useApi } from "@/lib/useApi";
+import AntiStratPanel from "./AntiStratPanel";
 import OperatorPanel from "./OperatorPanel";
 import UtilityPanel, { when } from "./UtilityPanel";
 
@@ -24,6 +26,7 @@ const VIEWS = [
   ["heatmap", "Heatmaps"],
   ["utility", "Utility spots"],
   ["operator", "Operators"],
+  ["antistrat", "Anti-strat"],
 ] as const;
 const MAX_SPOTS = 30;
 const control =
@@ -75,7 +78,7 @@ export default function Scout() {
   const players = useApi<Player[]>(team ? `/players?team_id=${team}` : null);
   const agents = useApi<string[]>("/agents");
 
-  // Operator views only take team, map, side and dates.
+  // Operator and anti-strat views only take team, map, side and dates.
   const { player, agent, buy_type, side, since, until } = filters;
   const query = (extra: Record<string, string>) => {
     const all = { map, team_id: team, side, since, until, ...extra };
@@ -93,13 +96,21 @@ export default function Scout() {
   const profile = useApi<Profile>(
     view === "operator" && chosen ? `/operator-profile?${query({ player_id: chosen })}` : null,
   );
-  const request = { heatmap: heat, utility, operator: operators }[view];
+  const antiStrat = useApi<Tendency[]>(
+    view === "antistrat" && team ? `/anti-strat?${query({})}` : null,
+  );
+  const request = { heatmap: heat, utility, operator: operators, antistrat: antiStrat }[view];
 
   const image = maps.data?.find((m) => m.name === map)?.image;
   const active = LAYERS.find((l) => l.id === layer)!;
   const data = heat.data;
   const clusters = utility.data ?? [];
   const spots = clusters.slice(0, MAX_SPOTS);
+  const tendencies = antiStrat.data ?? [];
+  // Only tendencies tied to a place get a marker, numbered to match their card.
+  const placed = tendencies.flatMap((t, index) =>
+    t.x === null || t.y === null ? [] : [{ x: t.x, y: t.y, share: t.share, index }],
+  );
   const card = profile.data?.player_id === chosen ? profile.data : undefined;
 
   const layers =
@@ -117,7 +128,19 @@ export default function Scout() {
             spot,
             setSpot,
           )
-        : markerLayers(
+        : view === "antistrat"
+          ? markerLayers(
+              placed.map((t) => ({
+                x: t.x,
+                y: t.y,
+                radius: 9 + 14 * t.share,
+                color: [0, 174, 239],
+                label: `${t.index + 1}`,
+              })),
+              placed.findIndex((t) => t.index === spot),
+              (i) => setSpot(placed[i].index),
+            )
+          : markerLayers(
             (card?.spots ?? []).map((s, i) => ({
               x: s.x,
               y: s.y,
@@ -240,20 +263,28 @@ export default function Scout() {
               >
                 {request.failed || maps.failed
                   ? "Couldn't load data. Check that the API is running and the database is loaded."
-                  : view === "utility" && !team
-                    ? "Select a team to see its utility spots."
+                  : (view === "utility" || view === "antistrat") && !team
+                    ? "Select a team to see its habits."
                     : request.loading
                       ? "Loading…"
                       : (view === "heatmap" && data?.events === 0) ||
                           (view === "utility" && utility.data?.length === 0) ||
-                          (view === "operator" && operators.data?.length === 0)
+                          (view === "operator" && operators.data?.length === 0) ||
+                          (view === "antistrat" && antiStrat.data?.length === 0)
                         ? "Nothing matches these filters."
                         : ""}
               </p>
             </section>
             {view !== "heatmap" && (
-              <aside aria-label="Details" className="w-64 shrink-0 overflow-y-auto border-l border-line p-2">
-                {view === "utility" ? (
+              <aside aria-label="Details" className={`${view === "antistrat" ? "w-80" : "w-64"} shrink-0 overflow-y-auto border-l border-line p-2`}>
+                {view === "antistrat" ? (
+                  <AntiStratPanel
+                    tendencies={tendencies}
+                    selected={spot}
+                    onSelect={setSpot}
+                    heading={`${teamName} on ${map}`}
+                  />
+                ) : view === "utility" ? (
                   <UtilityPanel clusters={clusters} selected={spot} onSelect={setSpot} />
                 ) : (
                   <OperatorPanel
@@ -298,7 +329,7 @@ export default function Scout() {
       </div>
 
       <footer className="flex flex-wrap items-center gap-2 border-t border-line p-3">
-        {view !== "operator" && (
+        {(view === "heatmap" || view === "utility") && (
           <>
         <Picker
           label="Player"
@@ -324,7 +355,7 @@ export default function Scout() {
           onChange={set("side")}
           options={[["ATK", "Attack"], ["DEF", "Defence"]]}
         />
-        {view !== "operator" && (
+        {(view === "heatmap" || view === "utility") && (
         <Picker
           label="Buy type"
           value={filters.buy_type}

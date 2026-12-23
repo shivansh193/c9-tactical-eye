@@ -67,3 +67,19 @@ did not close properly. Bench players with all-zero stats are left out on purpos
 - Names are heuristic. "Fast" is under 30 s, "Late" over 60 s; "execute" means two
   casts within 3 s in most rounds.
 - Not built: renaming patterns, animation, PDF playbook export.
+
+## Round predictor
+
+- XGBoost on what is known when buy time ends, from the attacking side. It does
+  not know the teams.
+- Split by date: fit on 25,950 rounds, early stopping on 6,456, tested on 8,189
+  from 30 April 2026. The test period has no VCT Americas matches, only Game Changers.
+- Test AUC 0.702, Brier 0.217. Loadout difference alone: AUC 0.695, Brier 0.219.
+  A constant guess: Brier 0.250. Most of the signal is money.
+- Probabilities were already close to observed rates, and isotonic calibration (in
+  the PRD) made the test loss very slightly worse, so it is not applied.
+- Money, Operators and ultimate points are constrained to move the estimate only
+  in the sensible direction.
+- Tried and left out: a team-strength term raised AUC to 0.707. Not used, so the
+  what-if sliders stay team-independent. Agent synergy was not tried.
+- "Next buy" and pattern counts are plain history, not predictions from the model.

@@ -2,7 +2,8 @@
 
 VALORANT visual scouting platform. See [PRD.md](PRD.md). Current state: match data loads into DuckDB and the Scout view shows heatmaps, utility spots,
 Operator profiles and anti-strat cards with a Markdown export.
-The Execute mode shows repeated attack patterns.
+The Execute mode shows repeated attack patterns and Predict estimates a round's outcome.
+On macOS, XGBoost needs OpenMP (`brew install libomp`).
 Other modes are not built. Minimaps load from valorant-api.com, so the dashboard needs a connection.
 
 ## Setup
@@ -22,6 +23,7 @@ next to this one (or set `STL_DATA_DIR`), then load it. Takes about 90 seconds.
 
 ```bash
 .venv/bin/python -m tacticaleye_pipeline.ingest
+.venv/bin/python -m tacticaleye_pipeline.train
 ```
 
 The data is licensed for the hackathon only. Never commit it or the database built from it.

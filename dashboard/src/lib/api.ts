@@ -119,3 +119,33 @@ export type ExecuteLibrary = {
   analysed: number;
   assigned: number;
 };
+
+export type Prediction = {
+  attack_win: number;
+  atk_buy: string;
+  def_buy: string;
+  pistol: boolean;
+  similar_rounds: number;
+  similar_attack_win: number | null;
+  similar_low: number;
+  similar_high: number;
+};
+
+export type RoundPlan = {
+  rounds: number;
+  wins: number;
+  sites: Record<string, number>;
+  patterns: [string, number][];
+  operator_rounds: number;
+  next_buy_after_win: Record<string, number>;
+  next_buy_after_loss: Record<string, number>;
+};
+
+export type ModelReport = {
+  rounds: { fit: number; stop: number; test: number };
+  test_from: string;
+  model: { auc: number; brier: number };
+  money_only: { auc: number; brier: number };
+  coin_flip_brier: number;
+  calibration: { predicted: number; actual: number; rounds: number }[];
+};

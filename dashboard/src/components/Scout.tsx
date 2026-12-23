@@ -25,6 +25,7 @@ import { useApi } from "@/lib/useApi";
 import AntiStratPanel from "./AntiStratPanel";
 import ExecutePanel, { describe } from "./ExecutePanel";
 import OperatorPanel from "./OperatorPanel";
+import Predictor from "./Predictor";
 import UtilityPanel, { when } from "./UtilityPanel";
 
 // deck.gl needs a browser, so keep it out of the server render.
@@ -70,7 +71,7 @@ function Picker(props: {
 const EMPTY = { player: "", agent: "", side: "", buy_type: "", since: "", until: "" };
 
 export default function Scout() {
-  const [view, setView] = useState<(typeof VIEWS)[number][0] | "execute">("heatmap");
+  const [view, setView] = useState<(typeof VIEWS)[number][0] | "execute" | "predict">("heatmap");
   const [play, setPlay] = useState(0);
   const [spot, setSpot] = useState<number | null>(null);
   const [operator, setOperator] = useState("");
@@ -119,6 +120,7 @@ export default function Scout() {
     operator: operators,
     antistrat: antiStrat,
     execute: library,
+    predict: heat, // the predictor loads its own data
   }[view];
 
   const image = maps.data?.find((m) => m.name === map)?.image;
@@ -226,8 +228,9 @@ export default function Scout() {
         <nav aria-label="Modes" className="border-line p-3 md:w-40 md:border-r">
           <ul className="flex flex-wrap gap-1 md:flex-col">
             {MODES.map((mode) => {
-              const current = mode === (view === "execute" ? "Execute" : "Scout");
-              const built = mode === "Scout" || mode === "Execute";
+              const current =
+                mode === (view === "execute" ? "Execute" : view === "predict" ? "Predict" : "Scout");
+              const built = mode === "Scout" || mode === "Execute" || mode === "Predict";
               return (
                 <li key={mode}>
                   <button
@@ -236,7 +239,7 @@ export default function Scout() {
                     title={built ? undefined : "Not built yet"}
                     aria-current={current ? "page" : undefined}
                     onClick={() => {
-                      setView(mode === "Execute" ? "execute" : "heatmap");
+                      setView(mode === "Execute" ? "execute" : mode === "Predict" ? "predict" : "heatmap");
                       setSpot(null);
                     }}
                     className={`w-full rounded px-3 py-1.5 text-left text-sm ${current ? "bg-panel text-accent" : built ? "" : "text-muted opacity-60"}`}
@@ -250,7 +253,7 @@ export default function Scout() {
         </nav>
 
         <main className="flex min-h-0 flex-1 flex-col">
-          <div role="group" aria-label="View" className={view === "execute" ? "hidden" : "flex flex-wrap gap-2 px-3 pt-3"}>
+          <div role="group" aria-label="View" className={view === "execute" || view === "predict" ? "hidden" : "flex flex-wrap gap-2 px-3 pt-3"}>
             {VIEWS.map(([id, label]) => (
               <button
                 key={id}
@@ -285,9 +288,12 @@ export default function Scout() {
             ))}
           </div>
 
-          <div className="flex min-h-0 flex-1">
+          {view === "predict" && (
+            <Predictor map={map} team={team} teams={teams.data ?? []} />
+          )}
+          <div className={view === "predict" ? "hidden" : "flex min-h-0 flex-1"}>
             <section aria-label="Map" className="relative min-w-0 flex-1">
-              {image && (
+              {image && view !== "predict" && (
                 <MapCanvas
                   key={`${map}-${view === "heatmap"}`} // refit when the panel opens
                   image={image}
@@ -384,7 +390,7 @@ export default function Scout() {
         </main>
       </div>
 
-      <footer className="flex flex-wrap items-center gap-2 border-t border-line p-3">
+      <footer className={view === "predict" ? "hidden" : "flex flex-wrap items-center gap-2 border-t border-line p-3"}>
         {(view === "heatmap" || view === "utility") && (
           <>
         <Picker

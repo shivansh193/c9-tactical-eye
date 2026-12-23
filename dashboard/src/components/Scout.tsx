@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useState } from "react";
 import type {
   Cluster,
+  ExecuteLibrary,
   Heatmap,
   MapInfo,
   Operator,
@@ -12,9 +13,17 @@ import type {
   Team,
   Tendency,
 } from "@/lib/api";
-import { agentColor, heatLayers, LAYERS, markerLayers, type LayerId } from "@/lib/layers";
+import {
+  agentColor,
+  heatLayers,
+  LAYERS,
+  markerLayers,
+  pathLayers,
+  type LayerId,
+} from "@/lib/layers";
 import { useApi } from "@/lib/useApi";
 import AntiStratPanel from "./AntiStratPanel";
+import ExecutePanel, { describe } from "./ExecutePanel";
 import OperatorPanel from "./OperatorPanel";
 import UtilityPanel, { when } from "./UtilityPanel";
 
@@ -61,7 +70,8 @@ function Picker(props: {
 const EMPTY = { player: "", agent: "", side: "", buy_type: "", since: "", until: "" };
 
 export default function Scout() {
-  const [view, setView] = useState<(typeof VIEWS)[number][0]>("heatmap");
+  const [view, setView] = useState<(typeof VIEWS)[number][0] | "execute">("heatmap");
+  const [play, setPlay] = useState(0);
   const [spot, setSpot] = useState<number | null>(null);
   const [operator, setOperator] = useState("");
   const [map, setMap] = useState("Ascent");
@@ -70,6 +80,7 @@ export default function Scout() {
   const [filters, setFilters] = useState(EMPTY);
   const set = (key: keyof typeof EMPTY) => (value: string) => {
     setSpot(null); // the ranking changes with the filters
+    setPlay(0);
     setFilters((f) => ({ ...f, [key]: value }));
   };
 
@@ -99,7 +110,16 @@ export default function Scout() {
   const antiStrat = useApi<Tendency[]>(
     view === "antistrat" && team ? `/anti-strat?${query({})}` : null,
   );
-  const request = { heatmap: heat, utility, operator: operators, antistrat: antiStrat }[view];
+  const library = useApi<ExecuteLibrary>(
+    view === "execute" && team ? `/executes?${query({ side: "" })}` : null,
+  );
+  const request = {
+    heatmap: heat,
+    utility,
+    operator: operators,
+    antistrat: antiStrat,
+    execute: library,
+  }[view];
 
   const image = maps.data?.find((m) => m.name === map)?.image;
   const active = LAYERS.find((l) => l.id === layer)!;
@@ -111,10 +131,26 @@ export default function Scout() {
   const placed = tendencies.flatMap((t, index) =>
     t.x === null || t.y === null ? [] : [{ x: t.x, y: t.y, share: t.share, index }],
   );
+  const steps = library.data?.executes[play]?.steps ?? [];
   const card = profile.data?.player_id === chosen ? profile.data : undefined;
 
   const layers =
-    view === "heatmap"
+    view === "execute"
+      ? [
+          ...pathLayers(steps),
+          ...markerLayers(
+            steps.map((step, i) => ({
+              x: step.x,
+              y: step.y,
+              radius: 11,
+              color: step.kind === "death" ? [120, 120, 130] : agentColor(step.agent ?? ""),
+              label: `${i + 1}`,
+            })),
+            null,
+            () => {},
+          ),
+        ]
+      : view === "heatmap"
       ? heatLayers(data?.cells ?? [], active.color)
       : view === "utility"
         ? markerLayers(
@@ -169,6 +205,7 @@ export default function Scout() {
           onChange={(value) => {
             setTeam(value);
             setSpot(null);
+            setPlay(0);
             set("player")("");
           }}
           options={(teams.data ?? []).map((t) => [t.id, t.name])}
@@ -179,6 +216,7 @@ export default function Scout() {
           onChange={(value) => {
             setMap(value);
             setSpot(null);
+            setPlay(0);
           }}
           options={(maps.data ?? [{ name: map }]).map((m) => [m.name, m.name])}
         />
@@ -187,21 +225,32 @@ export default function Scout() {
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <nav aria-label="Modes" className="border-line p-3 md:w-40 md:border-r">
           <ul className="flex flex-wrap gap-1 md:flex-col">
-            {MODES.map((mode, i) => (
-              <li
-                key={mode}
-                aria-current={i === 0 ? "page" : undefined}
-                title={i === 0 ? undefined : "Not built yet"}
-                className={`rounded px-3 py-1.5 text-sm ${i === 0 ? "bg-panel text-accent" : "text-muted opacity-60"}`}
-              >
-                {mode}
-              </li>
-            ))}
+            {MODES.map((mode) => {
+              const current = mode === (view === "execute" ? "Execute" : "Scout");
+              const built = mode === "Scout" || mode === "Execute";
+              return (
+                <li key={mode}>
+                  <button
+                    type="button"
+                    disabled={!built}
+                    title={built ? undefined : "Not built yet"}
+                    aria-current={current ? "page" : undefined}
+                    onClick={() => {
+                      setView(mode === "Execute" ? "execute" : "heatmap");
+                      setSpot(null);
+                    }}
+                    className={`w-full rounded px-3 py-1.5 text-left text-sm ${current ? "bg-panel text-accent" : built ? "" : "text-muted opacity-60"}`}
+                  >
+                    {mode}
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         </nav>
 
         <main className="flex min-h-0 flex-1 flex-col">
-          <div role="group" aria-label="View" className="flex flex-wrap gap-2 px-3 pt-3">
+          <div role="group" aria-label="View" className={view === "execute" ? "hidden" : "flex flex-wrap gap-2 px-3 pt-3"}>
             {VIEWS.map(([id, label]) => (
               <button
                 key={id}
@@ -250,6 +299,10 @@ export default function Scout() {
                       const share = ((object[2] / total) * 100).toFixed(1);
                       return `${object[2]} of ${total.toLocaleString()} (${share}%) in this 2 m square`;
                     }
+                    if (view === "execute") {
+                      const step = steps.find((p) => p.x === object.x && p.y === object.y);
+                      return step ? describe(step) : null;
+                    }
                     const found = view === "utility" && clusters.find((c) => c.x === object.x && c.y === object.y);
                     return found
                       ? `${found.agent} ${found.ability}: ${found.rounds}/${found.agent_rounds} rounds, ${when(found.median_seconds)}`
@@ -263,21 +316,24 @@ export default function Scout() {
               >
                 {request.failed || maps.failed
                   ? "Couldn't load data. Check that the API is running and the database is loaded."
-                  : (view === "utility" || view === "antistrat") && !team
+                  : (view === "utility" || view === "antistrat" || view === "execute") && !team
                     ? "Select a team to see its habits."
                     : request.loading
                       ? "Loading…"
                       : (view === "heatmap" && data?.events === 0) ||
                           (view === "utility" && utility.data?.length === 0) ||
                           (view === "operator" && operators.data?.length === 0) ||
-                          (view === "antistrat" && antiStrat.data?.length === 0)
+                          (view === "antistrat" && antiStrat.data?.length === 0) ||
+                          (view === "execute" && library.data?.executes.length === 0)
                         ? "Nothing matches these filters."
                         : ""}
               </p>
             </section>
             {view !== "heatmap" && (
-              <aside aria-label="Details" className={`${view === "antistrat" ? "w-80" : "w-64"} shrink-0 overflow-y-auto border-l border-line p-2`}>
-                {view === "antistrat" ? (
+              <aside aria-label="Details" className={`${view === "antistrat" || view === "execute" ? "w-80" : "w-64"} shrink-0 overflow-y-auto border-l border-line p-2`}>
+                {view === "execute" ? (
+                  <ExecutePanel library={library.data} selected={play} onSelect={setPlay} />
+                ) : view === "antistrat" ? (
                   <AntiStratPanel
                     tendencies={tendencies}
                     selected={spot}
@@ -348,6 +404,7 @@ export default function Scout() {
         />
           </>
         )}
+        {view !== "execute" && (
         <Picker
           label="Side"
           value={filters.side}
@@ -355,6 +412,7 @@ export default function Scout() {
           onChange={set("side")}
           options={[["ATK", "Attack"], ["DEF", "Defence"]]}
         />
+        )}
         {(view === "heatmap" || view === "utility") && (
         <Picker
           label="Buy type"

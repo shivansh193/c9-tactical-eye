@@ -79,3 +79,43 @@ export type Tendency = {
   x: number | null;
   y: number | null;
 };
+
+export type Step = {
+  x: number;
+  y: number;
+  seconds: number;
+  kind: "cast" | "kill" | "death";
+  player: string;
+  agent: string | null;
+  ability: string | null;
+  area: string;
+};
+
+export type Execute = {
+  name: string;
+  site: string | null;
+  rounds: number;
+  share: number;
+  wins: number;
+  planted: number;
+  median_plant_seconds: number | null;
+  by_buy: Record<string, number>;
+  last_run: string;
+  areas: [string, number][];
+  utility: [string, string, number][];
+  steps: Step[];
+  examples: {
+    series_id: string;
+    game_number: number;
+    round_num: number;
+    date: string;
+    won: boolean;
+  }[];
+};
+
+export type ExecuteLibrary = {
+  executes: Execute[];
+  attack_rounds: number;
+  analysed: number;
+  assigned: number;
+};

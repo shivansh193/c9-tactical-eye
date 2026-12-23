@@ -52,3 +52,18 @@ did not close properly. Bench players with all-zero stats are left out on purpos
 - Area names are the nearest map callout to the spot, so they can be approximate.
 - Counters are general text written per ability type, not tested advice.
   Edit `api/tacticaleye_api/counters.py` with a coach's input.
+
+## Execute patterns
+
+- A round is the attacking team's casts, kills and deaths after buy time and up to
+  the plant (last 20 events, at least 3).
+- DTW compares position, time and event type, with a window of 3. The PRD used
+  named zones; this uses distance between positions.
+- HDBSCAN: minimum cluster 4, minimum samples 2.
+- On 40 team-map samples (median 64 attack rounds): 71% of rounds were grouped
+  (80% of samples reached the 60% target), and 89% of plants in a group were on
+  the same site against 51% by chance (82% of samples reached 80%). Plants are not
+  compared, but positions near the plant are, so this is a sanity check, not proof.
+- Names are heuristic. "Fast" is under 30 s, "Late" over 60 s; "execute" means two
+  casts within 3 s in most rounds.
+- Not built: renaming patterns, animation, PDF playbook export.

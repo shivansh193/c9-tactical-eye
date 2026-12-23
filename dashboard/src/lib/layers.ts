@@ -1,5 +1,5 @@
 import { HeatmapLayer } from "@deck.gl/aggregation-layers";
-import { ScatterplotLayer, TextLayer } from "@deck.gl/layers";
+import { PathLayer, ScatterplotLayer, TextLayer } from "@deck.gl/layers";
 
 export type Color = [number, number, number];
 
@@ -90,6 +90,28 @@ export function markerLayers(
       getSize: 11,
       getColor: [255, 255, 255],
       fontWeight: "bold",
+    }),
+  ];
+}
+
+type Point = { x: number; y: number; player: string; agent: string | null };
+
+/** One line per player, joining that player's own events in time order. */
+export function pathLayers(steps: Point[]) {
+  const paths = new Map<string, { color: Color; points: [number, number][] }>();
+  for (const step of steps) {
+    const path = paths.get(step.player) ?? { color: agentColor(step.agent ?? ""), points: [] };
+    path.points.push(at(step));
+    paths.set(step.player, path);
+  }
+  return [
+    new PathLayer<{ color: Color; points: [number, number][] }>({
+      id: "paths",
+      data: [...paths.values()].filter((p) => p.points.length > 1),
+      getPath: (p) => p.points,
+      getColor: (p) => [...p.color, 150],
+      getWidth: 2,
+      widthUnits: "pixels",
     }),
   ];
 }

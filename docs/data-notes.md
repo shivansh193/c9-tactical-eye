@@ -21,3 +21,22 @@ did not close properly. Bench players with all-zero stats are left out on purpos
 - VCT Americas and Masters are 2025 only; 2026 matches are Game Changers.
 - A small share of kill positions (under 1%) fall outside the map's stated bounds.
 - Not loaded yet: damage events, weapon pickups, casts outside GRID's feed.
+
+## Utility spots
+
+- DBSCAN per agent, ability and side, with a 3 m radius (the PRD says 5 m, which
+  chained casts into spots 30 m wide) and at least 3 casts and 4% of that ability's casts.
+- Share = rounds with a cast from the spot / rounds the team had that agent on that side.
+- Ranked by the lower end of the 95% Wilson range. Under 12 rounds is marked limited.
+
+## Operator profiler
+
+- "Holding the Operator" means it is the player's best weapon when buy time ends.
+  Operators picked up later in a round are not counted as Operator rounds.
+- The feed has no shot events: timing, spots and movement come from Operator kills.
+- Sub-scores are percentiles among players with 12+ Operator rounds on the map,
+  under the same side and date filters.
+- Movement needs 5 rounds with two or more Operator kills; otherwise it is left out
+  and the other weights are rescaled.
+- Threat level is the average of first-kill rank, aggression and kill-round rank.
+  These definitions and thresholds are our choices and are not validated.

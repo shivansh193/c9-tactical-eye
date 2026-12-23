@@ -1,36 +1,33 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useState } from "react";
-import { getJson, type Heatmap, type MapInfo, type Player, type Team } from "@/lib/api";
-import { LAYERS, type LayerId } from "@/lib/layers";
+import { useState } from "react";
+import type {
+  Cluster,
+  Heatmap,
+  MapInfo,
+  Operator,
+  Player,
+  Profile,
+  Team,
+} from "@/lib/api";
+import { agentColor, heatLayers, LAYERS, markerLayers, type LayerId } from "@/lib/layers";
+import { useApi } from "@/lib/useApi";
+import OperatorPanel from "./OperatorPanel";
+import UtilityPanel, { when } from "./UtilityPanel";
 
 // deck.gl needs a browser, so keep it out of the server render.
 const MapCanvas = dynamic(() => import("./MapCanvas"), { ssr: false });
 
 const MODES = ["Scout", "Execute", "Predict", "Self", "Drift", "Report"];
+const VIEWS = [
+  ["heatmap", "Heatmaps"],
+  ["utility", "Utility spots"],
+  ["operator", "Operators"],
+] as const;
+const MAX_SPOTS = 30;
 const control =
   "rounded border border-line bg-panel px-3 py-1.5 text-sm disabled:text-muted";
-
-/** Loads a path; keeps the previous result on screen while the next one loads. */
-function useApi<T>(path: string | null) {
-  const [state, setState] = useState<{ path: string; data?: T; failed?: boolean }>();
-  useEffect(() => {
-    if (!path) return;
-    const controller = new AbortController();
-    getJson<T>(path, controller.signal).then(
-      (data) => setState({ path, data }),
-      () => !controller.signal.aborted && setState({ path, failed: true }),
-    );
-    return () => controller.abort();
-  }, [path]);
-  const current = state?.path === path;
-  return {
-    data: path ? state?.data : undefined,
-    loading: path !== null && !current,
-    failed: current && !!state?.failed,
-  };
-}
 
 function Picker(props: {
   label: string;
@@ -61,28 +58,76 @@ function Picker(props: {
 const EMPTY = { player: "", agent: "", side: "", buy_type: "", since: "", until: "" };
 
 export default function Scout() {
+  const [view, setView] = useState<(typeof VIEWS)[number][0]>("heatmap");
+  const [spot, setSpot] = useState<number | null>(null);
+  const [operator, setOperator] = useState("");
   const [map, setMap] = useState("Ascent");
   const [team, setTeam] = useState("");
   const [layer, setLayer] = useState<LayerId>("kills");
   const [filters, setFilters] = useState(EMPTY);
-  const set = (key: keyof typeof EMPTY) => (value: string) =>
+  const set = (key: keyof typeof EMPTY) => (value: string) => {
+    setSpot(null); // the ranking changes with the filters
     setFilters((f) => ({ ...f, [key]: value }));
+  };
 
   const maps = useApi<MapInfo[]>("/maps");
   const teams = useApi<Team[]>("/teams");
   const players = useApi<Player[]>(team ? `/players?team_id=${team}` : null);
   const agents = useApi<string[]>("/agents");
 
-  const query = new URLSearchParams({ map, layer });
-  if (team) query.set("team_id", team);
-  const { player, ...rest } = filters;
-  if (player) query.set("player_id", player);
-  for (const [key, value] of Object.entries(rest)) if (value) query.set(key, value);
-  const heat = useApi<Heatmap>(`/heatmap?${query}`);
+  // Operator views only take team, map, side and dates.
+  const { player, agent, buy_type, side, since, until } = filters;
+  const query = (extra: Record<string, string>) => {
+    const all = { map, team_id: team, side, since, until, ...extra };
+    return new URLSearchParams(Object.entries(all).filter(([, value]) => value)).toString();
+  };
+  const narrow = { agent, buy_type, player_id: player };
+  const heat = useApi<Heatmap>(
+    view === "heatmap" ? `/heatmap?${query({ ...narrow, layer })}` : null,
+  );
+  const utility = useApi<Cluster[]>(
+    view === "utility" && team ? `/utility-clusters?${query(narrow)}` : null,
+  );
+  const operators = useApi<Operator[]>(view === "operator" ? `/operators?${query({})}` : null);
+  const chosen = operators.data?.some((o) => o.player_id === operator) ? operator : "";
+  const profile = useApi<Profile>(
+    view === "operator" && chosen ? `/operator-profile?${query({ player_id: chosen })}` : null,
+  );
+  const request = { heatmap: heat, utility, operator: operators }[view];
 
   const image = maps.data?.find((m) => m.name === map)?.image;
   const active = LAYERS.find((l) => l.id === layer)!;
-  const data = heat.failed ? undefined : heat.data;
+  const data = heat.data;
+  const clusters = utility.data ?? [];
+  const spots = clusters.slice(0, MAX_SPOTS);
+  const card = profile.data?.player_id === chosen ? profile.data : undefined;
+
+  const layers =
+    view === "heatmap"
+      ? heatLayers(data?.cells ?? [], active.color)
+      : view === "utility"
+        ? markerLayers(
+            spots.map((c, i) => ({
+              x: c.x,
+              y: c.y,
+              radius: 9 + 18 * c.share,
+              color: agentColor(c.agent),
+              label: `${i + 1}`,
+            })),
+            spot,
+            setSpot,
+          )
+        : markerLayers(
+            (card?.spots ?? []).map((s, i) => ({
+              x: s.x,
+              y: s.y,
+              radius: 10 + 25 * s.share,
+              color: [255, 70, 85],
+              label: `${i + 1}`,
+            })),
+            null,
+            () => {},
+          );
   const teamName = teams.data?.find((t) => t.id === team)?.name;
 
   const playerName = players.data?.find((p) => p.id === filters.player)?.name;
@@ -100,6 +145,7 @@ export default function Scout() {
           all="All teams"
           onChange={(value) => {
             setTeam(value);
+            setSpot(null);
             set("player")("");
           }}
           options={(teams.data ?? []).map((t) => [t.id, t.name])}
@@ -107,7 +153,10 @@ export default function Scout() {
         <Picker
           label="Map"
           value={map}
-          onChange={setMap}
+          onChange={(value) => {
+            setMap(value);
+            setSpot(null);
+          }}
           options={(maps.data ?? [{ name: map }]).map((m) => [m.name, m.name])}
         />
       </header>
@@ -129,7 +178,24 @@ export default function Scout() {
         </nav>
 
         <main className="flex min-h-0 flex-1 flex-col">
-          <div role="group" aria-label="Layer" className="flex flex-wrap gap-2 p-3">
+          <div role="group" aria-label="View" className="flex flex-wrap gap-2 px-3 pt-3">
+            {VIEWS.map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={id === view}
+                onClick={() => {
+                  setView(id);
+                  setSpot(null);
+                }}
+                className={`border-b-2 px-2 pb-1 text-sm ${id === view ? "border-accent" : "border-transparent text-muted"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div role="group" aria-label="Layer" className={view === "heatmap" ? "flex flex-wrap gap-2 p-3" : "hidden"}>
             {LAYERS.map((l) => (
               <button
                 key={l.id}
@@ -147,30 +213,62 @@ export default function Scout() {
             ))}
           </div>
 
-          <section aria-label="Map" className="relative min-h-0 flex-1">
-            {image && (
-              <MapCanvas
-                key={map}
-                image={image}
-                cells={data?.cells ?? []}
-                color={active.color}
-                total={data?.events ?? 0}
-              />
+          <div className="flex min-h-0 flex-1">
+            <section aria-label="Map" className="relative min-w-0 flex-1">
+              {image && (
+                <MapCanvas
+                  key={`${map}-${view === "heatmap"}`} // refit when the panel opens
+                  image={image}
+                  layers={layers}
+                  tooltip={({ object }) => {
+                    if (!object) return null;
+                    if (view === "heatmap") {
+                      const total = data?.events ?? 0;
+                      const share = ((object[2] / total) * 100).toFixed(1);
+                      return `${object[2]} of ${total.toLocaleString()} (${share}%) in this 2 m square`;
+                    }
+                    const found = view === "utility" && clusters.find((c) => c.x === object.x && c.y === object.y);
+                    return found
+                      ? `${found.agent} ${found.ability}: ${found.rounds}/${found.agent_rounds} rounds, ${when(found.median_seconds)}`
+                      : null;
+                  }}
+                />
+              )}
+              <p
+                role="status"
+                className="pointer-events-none absolute inset-x-0 top-2 text-center text-sm text-muted"
+              >
+                {request.failed || maps.failed
+                  ? "Couldn't load data. Check that the API is running and the database is loaded."
+                  : view === "utility" && !team
+                    ? "Select a team to see its utility spots."
+                    : request.loading
+                      ? "Loading…"
+                      : (view === "heatmap" && data?.events === 0) ||
+                          (view === "utility" && utility.data?.length === 0) ||
+                          (view === "operator" && operators.data?.length === 0)
+                        ? "Nothing matches these filters."
+                        : ""}
+              </p>
+            </section>
+            {view !== "heatmap" && (
+              <aside aria-label="Details" className="w-64 shrink-0 overflow-y-auto border-l border-line p-2">
+                {view === "utility" ? (
+                  <UtilityPanel clusters={clusters} selected={spot} onSelect={setSpot} />
+                ) : (
+                  <OperatorPanel
+                    operators={operators.data ?? []}
+                    selected={chosen}
+                    onSelect={setOperator}
+                    profile={card}
+                    teamName={(id) => teams.data?.find((t) => t.id === id)?.name ?? ""}
+                  />
+                )}
+              </aside>
             )}
-            <p
-              role="status"
-              className="pointer-events-none absolute inset-x-0 top-2 text-center text-sm text-muted"
-            >
-              {heat.failed || maps.failed
-                ? "Couldn't load data. Check that the API is running and the database is loaded."
-                : heat.loading
-                  ? "Loading…"
-                  : data?.events === 0
-                    ? "No events match these filters."
-                    : ""}
-            </p>
-          </section>
+          </div>
 
+          {view === "heatmap" && (
           <section aria-label="Sample" className="border-t border-line px-4 py-3 text-sm">
             {data ? (
               <p className={heat.loading ? "opacity-50" : ""}>
@@ -195,10 +293,13 @@ export default function Scout() {
               <p className="text-muted">Sample size appears here.</p>
             )}
           </section>
+          )}
         </main>
       </div>
 
       <footer className="flex flex-wrap items-center gap-2 border-t border-line p-3">
+        {view !== "operator" && (
+          <>
         <Picker
           label="Player"
           value={filters.player}
@@ -214,6 +315,8 @@ export default function Scout() {
           onChange={set("agent")}
           options={(agents.data ?? []).map((a) => [a, a])}
         />
+          </>
+        )}
         <Picker
           label="Side"
           value={filters.side}
@@ -221,6 +324,7 @@ export default function Scout() {
           onChange={set("side")}
           options={[["ATK", "Attack"], ["DEF", "Defence"]]}
         />
+        {view !== "operator" && (
         <Picker
           label="Buy type"
           value={filters.buy_type}
@@ -228,6 +332,7 @@ export default function Scout() {
           onChange={set("buy_type")}
           options={[["full", "Full"], ["force", "Force"], ["bonus", "Bonus"], ["eco", "Eco and pistol"]]}
         />
+        )}
         {(["since", "until"] as const).map((key) => (
           <label key={key} className="flex items-center gap-1 text-sm text-muted">
             {key === "since" ? "From" : "To"}

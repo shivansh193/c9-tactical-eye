@@ -15,3 +15,49 @@ export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T>
   if (!response.ok) throw new Error(`${path} returned ${response.status}`);
   return (await response.json()) as T;
 }
+
+export type Cluster = {
+  agent: string;
+  ability: string;
+  slot: string | null;
+  side: "ATK" | "DEF";
+  x: number;
+  y: number;
+  casts: number;
+  rounds: number;
+  agent_rounds: number;
+  share: number;
+  low: number;
+  high: number;
+  enough_data: boolean;
+  median_seconds: number;
+  by_buy: Record<string, number>;
+};
+
+export type Operator = {
+  player_id: string;
+  name: string;
+  team_id: string;
+  rounds: number;
+  kills: number;
+  enough_data: boolean;
+  aggression: number | null;
+  style: string | null;
+  threat: "High" | "Medium" | "Low" | null;
+};
+
+export type Profile = Operator & {
+  scores: {
+    timing: number;
+    diversity: number;
+    repositioning: number | null;
+    first_kill: number;
+  } | null;
+  first_kill_rate: number;
+  first_kill_low: number;
+  first_kill_high: number;
+  median_kill_seconds: number | null;
+  timing_histogram: number[];
+  spots: { x: number; y: number; kills: number; share: number; first_kills: number }[];
+  buy_rounds: Record<string, [number, number]>;
+};

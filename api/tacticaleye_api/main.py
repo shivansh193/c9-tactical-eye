@@ -1,16 +1,15 @@
 from collections.abc import Iterator
+from typing import Annotated
 
 import duckdb
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from tacticaleye_pipeline.config import db_path
 
-MAPS = [
-    "Ascent", "Bind", "Haven", "Split", "Icebox", "Breeze", "Fracture",
-    "Pearl", "Lotus", "Sunset", "Abyss", "Summit", "Corrode",
-]
+from .heatmap import Filters, Heatmap, heatmap
+from .maps import MAPS, image_url
 
 app = FastAPI(title="C9 TacticalEye API", version="0.1.0")
 app.add_middleware(
@@ -53,14 +52,28 @@ def health() -> Health:
     return Health(status="ok", database=db_path().exists())
 
 
+class MapInfo(BaseModel):
+    name: str
+    image: str
+
+
 @app.get("/maps")
-def maps() -> list[str]:
-    return MAPS
+def maps() -> list[MapInfo]:
+    return [MapInfo(name=name, image=image_url(name)) for name in MAPS]
 
 
 @app.get("/teams")
-def teams(db: duckdb.DuckDBPyConnection = Depends(get_db)) -> list[Team]:
-    rows = db.execute("SELECT id, name FROM teams ORDER BY name").fetchall()
+def teams(
+    map: str | None = None,
+    db: duckdb.DuckDBPyConnection = Depends(get_db),
+) -> list[Team]:
+    """All teams, or only those with rounds on a map."""
+    rows = db.execute(
+        "SELECT id, name FROM teams t WHERE $map IS NULL OR EXISTS ("
+        "  SELECT 1 FROM rounds r WHERE lower(r.map) = lower($map)"
+        "  AND t.id IN (r.atk_team_id, r.def_team_id)) ORDER BY name",
+        {"map": map},
+    ).fetchall()
     return [Team(id=r[0], name=r[1]) for r in rows]
 
 
@@ -69,9 +82,29 @@ def players(
     team_id: str | None = None,
     db: duckdb.DuckDBPyConnection = Depends(get_db),
 ) -> list[Player]:
+    """Everyone who has played a round for the team, including former players."""
     rows = db.execute(
-        "SELECT id, name, team_id FROM players "
-        "WHERE $team IS NULL OR team_id = $team ORDER BY name",
+        "SELECT id, name, team_id FROM players p WHERE $team IS NULL OR EXISTS ("
+        "  SELECT 1 FROM player_rounds r WHERE r.player_id = p.id AND r.team_id = $team)"
+        " ORDER BY name",
         {"team": team_id},
     ).fetchall()
     return [Player(id=r[0], name=r[1], team_id=r[2]) for r in rows]
+
+
+@app.get("/agents")
+def agents(db: duckdb.DuckDBPyConnection = Depends(get_db)) -> list[str]:
+    rows = db.execute(
+        "SELECT DISTINCT agent FROM player_rounds WHERE agent IS NOT NULL ORDER BY agent"
+    ).fetchall()
+    return [r[0] for r in rows]
+
+
+@app.get("/heatmap")
+def get_heatmap(
+    filters: Annotated[Filters, Query()],
+    db: duckdb.DuckDBPyConnection = Depends(get_db),
+) -> Heatmap:
+    if filters.map.title() not in MAPS:
+        raise HTTPException(404, f"Unknown map: {filters.map}")
+    return heatmap(db, filters)

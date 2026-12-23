@@ -34,6 +34,8 @@ def test_teams_and_player_filter(db):
     with duckdb.connect(str(db)) as con:
         con.execute("INSERT INTO teams VALUES ('t1', 'Alpha'), ('t2', 'Bravo')")
         con.execute("INSERT INTO players VALUES ('p1', 'one', 't1'), ('p2', 'two', 't2')")
+        con.execute("INSERT INTO player_rounds (round_id, player_id, team_id) "
+                    "VALUES ('r1', 'p1', 't1'), ('r1', 'p2', 't2')")
     client = TestClient(app)
     assert [t["name"] for t in client.get("/teams").json()] == ["Alpha", "Bravo"]
     assert [p["id"] for p in client.get("/players", params={"team_id": "t2"}).json()] == ["p2"]

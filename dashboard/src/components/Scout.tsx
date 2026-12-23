@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useState } from "react";
 import type {
   Cluster,
+  Drift,
   ExecuteLibrary,
   Heatmap,
   MapInfo,
@@ -24,6 +25,7 @@ import {
 } from "@/lib/layers";
 import { useApi } from "@/lib/useApi";
 import AntiStratPanel from "./AntiStratPanel";
+import DriftPanel from "./DriftPanel";
 import ExecutePanel, { describe } from "./ExecutePanel";
 import OperatorPanel from "./OperatorPanel";
 import Predictor from "./Predictor";
@@ -73,7 +75,7 @@ function Picker(props: {
 const EMPTY = { player: "", agent: "", side: "", buy_type: "", since: "", until: "" };
 
 export default function Scout() {
-  const [view, setView] = useState<(typeof VIEWS)[number][0] | "execute" | "predict" | "self">("heatmap");
+  const [view, setView] = useState<(typeof VIEWS)[number][0] | "execute" | "predict" | "self" | "drift">("heatmap");
   const [play, setPlay] = useState(0);
   const [spot, setSpot] = useState<number | null>(null);
   const [operator, setOperator] = useState("");
@@ -119,10 +121,12 @@ export default function Scout() {
   const scout = useApi<SelfScout>(
     view === "self" && team ? `/self-scout?${query({})}` : null,
   );
-  // Predict and Self fill the page instead of drawing on the map.
-  const fullPage = view === "predict" || view === "self";
+  const drift = useApi<Drift>(view === "drift" && team ? `/drift?team_id=${team}` : null);
+  // Predict, Self and Drift fill the page instead of drawing on the map.
+  const fullPage = view === "predict" || view === "self" || view === "drift";
   const request = {
     self: scout,
+    drift,
     heatmap: heat,
     utility,
     operator: operators,
@@ -223,6 +227,7 @@ export default function Scout() {
         <Picker
           label="Map"
           value={map}
+          disabled={view === "drift"} // drift covers every map
           onChange={(value) => {
             setMap(value);
             setSpot(null);
@@ -237,8 +242,8 @@ export default function Scout() {
           <ul className="flex flex-wrap gap-1 md:flex-col">
             {MODES.map((mode) => {
               const current =
-                mode === ({ execute: "Execute", predict: "Predict", self: "Self" }[view as string] ?? "Scout");
-              const built = ["Scout", "Execute", "Predict", "Self"].includes(mode);
+                mode === ({ execute: "Execute", predict: "Predict", self: "Self", drift: "Drift" }[view as string] ?? "Scout");
+              const built = ["Scout", "Execute", "Predict", "Self", "Drift"].includes(mode);
               return (
                 <li key={mode}>
                   <button
@@ -250,7 +255,8 @@ export default function Scout() {
                       setView(
                         mode === "Execute" ? "execute"
                           : mode === "Predict" ? "predict"
-                            : mode === "Self" ? "self" : "heatmap",
+                            : mode === "Self" ? "self"
+                              : mode === "Drift" ? "drift" : "heatmap",
                       );
                       // Self-scouting is about us until another team is picked.
                       const us = teams.data?.find((t) => t.name === "Cloud9");
@@ -319,6 +325,22 @@ export default function Scout() {
               </p>
               {team && scout.data && (
                 <SelfPanel report={scout.data} heading={`${teamName} on ${map}`} />
+              )}
+            </div>
+          )}
+          {view === "drift" && (
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              <p role="status" className="p-4 text-sm text-muted empty:hidden">
+                {!team
+                  ? "Select a team to see how its style has changed."
+                  : drift.failed
+                    ? "Couldn't load data. Check that the API is running and the database is loaded."
+                    : drift.loading
+                      ? "Loading…"
+                      : ""}
+              </p>
+              {team && drift.data && (
+                <DriftPanel key={team} report={drift.data} heading={teamName ?? ""} />
               )}
             </div>
           )}
@@ -421,7 +443,7 @@ export default function Scout() {
         </main>
       </div>
 
-      <footer className={view === "predict" ? "hidden" : "flex flex-wrap items-center gap-2 border-t border-line p-3"}>
+      <footer className={view === "predict" || view === "drift" ? "hidden" : "flex flex-wrap items-center gap-2 border-t border-line p-3"}>
         {(view === "heatmap" || view === "utility") && (
           <>
         <Picker

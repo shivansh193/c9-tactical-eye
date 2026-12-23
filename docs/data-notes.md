@@ -106,3 +106,20 @@ did not close properly. Bench players with all-zero stats are left out on purpos
 - Not built: the PRD's isolation forest (too few matches per map to fit one) and
   alerts "since last analysis" (nothing stores earlier results). Default defence
   positions are only covered through where defenders cast utility.
+
+## Style drift
+
+- One value per match for each habit: Operator on full buys, buying up after a
+  lost pistol, force buys, first kill and plant timing, and each agent's pick rate.
+- At each match, the next 5 are compared with up to 15 before (at least 8) with a
+  two-sample KS test. A habit counts if it moved 15 points (8 s for timing) and
+  p < 0.01. Three habits together mark a shift; shifts are at least 5 matches apart.
+- Agent picks are tested after subtracting what all teams pick on those maps, so
+  a change of map pool alone does not count.
+- Calibration on 49 teams with 13 or more matches: 0.94 shifts per team, against
+  0.03 with match order shuffled. The PRD's p < 0.05 gave 1.55 and 0.22.
+- Of 46 shifts, 36 moved agent picks only. Game balance changes move these for
+  many teams at once, and this view does not separate that from a team's own choice.
+- New players and new major patches are shown beside a shift. That is timing, not cause.
+- Roster changes come from who played, not from VLR.gg. A substitute looks like one.
+- Not built: site preference (too map-specific to follow across matches).

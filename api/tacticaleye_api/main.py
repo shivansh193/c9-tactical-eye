@@ -9,6 +9,7 @@ from pydantic import BaseModel
 from tacticaleye_pipeline.config import db_path
 
 from .antistrat import Tendency, anti_strat
+from .drift import Drift, drift
 from .executes import Library, executes
 from .heatmap import Filters, Heatmap, heatmap
 from .maps import MAPS, image_url
@@ -175,6 +176,14 @@ def get_self_scout(
     if not filters.team_id:
         raise HTTPException(422, "team_id is required")
     return self_scout(db, filters)
+
+
+@app.get("/drift")
+def get_drift(
+    team_id: str,
+    db: duckdb.DuckDBPyConnection = Depends(get_db),
+) -> Drift:
+    return drift(db, team_id)
 
 
 @app.get("/executes")

@@ -193,3 +193,32 @@ export type SelfScout = {
     kl: number;
   }[];
 };
+
+export type Drift = {
+  matches: {
+    series_id: string;
+    date: string;
+    opponent: string | null;
+    maps: string[];
+    joined: string[];
+    left: string[];
+  }[];
+  shifts: {
+    index: number;
+    date: string;
+    moves: {
+      habit: string;
+      unit: "rate" | "seconds";
+      before: number;
+      after: number;
+      before_values: number[];
+      after_values: number[];
+    }[];
+    joined: string[];
+    left: string[];
+    new_patches: string[];
+  }[];
+  latest: string | null;
+  days_since: number | null;
+  enough: boolean;
+};

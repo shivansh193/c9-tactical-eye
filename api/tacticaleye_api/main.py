@@ -9,6 +9,7 @@ from pydantic import BaseModel
 from tacticaleye_pipeline.config import db_path
 
 from .antistrat import Tendency, anti_strat
+from .executes import Library, executes
 from .heatmap import Filters, Heatmap, heatmap
 from .maps import MAPS, image_url
 from .operators import Operator, Profile, operator_profile, operators
@@ -160,3 +161,15 @@ def get_anti_strat(
     if not filters.team_id:
         raise HTTPException(422, "team_id is required")
     return anti_strat(db, filters)
+
+
+@app.get("/executes")
+def get_executes(
+    filters: Annotated[Filters, Query()],
+    db: duckdb.DuckDBPyConnection = Depends(get_db),
+) -> Library:
+    if filters.map.title() not in MAPS:
+        raise HTTPException(404, f"Unknown map: {filters.map}")
+    if not filters.team_id:
+        raise HTTPException(422, "team_id is required")
+    return executes(db, filters)

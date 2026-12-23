@@ -10,6 +10,7 @@ from tacticaleye_pipeline.config import db_path
 
 from .heatmap import Filters, Heatmap, heatmap
 from .maps import MAPS, image_url
+from .operators import Operator, Profile, operator_profile, operators
 from .utility import Cluster, utility_clusters
 
 app = FastAPI(title="C9 TacticalEye API", version="0.1.0")
@@ -121,3 +122,28 @@ def get_utility_clusters(
     if not filters.team_id:
         raise HTTPException(422, "team_id is required")
     return utility_clusters(db, filters)
+
+
+@app.get("/operators")
+def get_operators(
+    filters: Annotated[Filters, Query()],
+    db: duckdb.DuckDBPyConnection = Depends(get_db),
+) -> list[Operator]:
+    if filters.map.title() not in MAPS:
+        raise HTTPException(404, f"Unknown map: {filters.map}")
+    return operators(db, filters)
+
+
+@app.get("/operator-profile")
+def get_operator_profile(
+    filters: Annotated[Filters, Query()],
+    db: duckdb.DuckDBPyConnection = Depends(get_db),
+) -> Profile:
+    if filters.map.title() not in MAPS:
+        raise HTTPException(404, f"Unknown map: {filters.map}")
+    if not filters.player_id:
+        raise HTTPException(422, "player_id is required")
+    profile = operator_profile(db, filters)
+    if profile is None:
+        raise HTTPException(404, "No Operator rounds for these filters")
+    return profile

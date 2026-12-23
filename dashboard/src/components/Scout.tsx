@@ -10,6 +10,7 @@ import type {
   Operator,
   Player,
   Profile,
+  SelfScout,
   Team,
   Tendency,
 } from "@/lib/api";
@@ -26,6 +27,7 @@ import AntiStratPanel from "./AntiStratPanel";
 import ExecutePanel, { describe } from "./ExecutePanel";
 import OperatorPanel from "./OperatorPanel";
 import Predictor from "./Predictor";
+import SelfPanel from "./SelfPanel";
 import UtilityPanel, { when } from "./UtilityPanel";
 
 // deck.gl needs a browser, so keep it out of the server render.
@@ -71,7 +73,7 @@ function Picker(props: {
 const EMPTY = { player: "", agent: "", side: "", buy_type: "", since: "", until: "" };
 
 export default function Scout() {
-  const [view, setView] = useState<(typeof VIEWS)[number][0] | "execute" | "predict">("heatmap");
+  const [view, setView] = useState<(typeof VIEWS)[number][0] | "execute" | "predict" | "self">("heatmap");
   const [play, setPlay] = useState(0);
   const [spot, setSpot] = useState<number | null>(null);
   const [operator, setOperator] = useState("");
@@ -114,7 +116,13 @@ export default function Scout() {
   const library = useApi<ExecuteLibrary>(
     view === "execute" && team ? `/executes?${query({ side: "" })}` : null,
   );
+  const scout = useApi<SelfScout>(
+    view === "self" && team ? `/self-scout?${query({})}` : null,
+  );
+  // Predict and Self fill the page instead of drawing on the map.
+  const fullPage = view === "predict" || view === "self";
   const request = {
+    self: scout,
     heatmap: heat,
     utility,
     operator: operators,
@@ -229,8 +237,8 @@ export default function Scout() {
           <ul className="flex flex-wrap gap-1 md:flex-col">
             {MODES.map((mode) => {
               const current =
-                mode === (view === "execute" ? "Execute" : view === "predict" ? "Predict" : "Scout");
-              const built = mode === "Scout" || mode === "Execute" || mode === "Predict";
+                mode === ({ execute: "Execute", predict: "Predict", self: "Self" }[view as string] ?? "Scout");
+              const built = ["Scout", "Execute", "Predict", "Self"].includes(mode);
               return (
                 <li key={mode}>
                   <button
@@ -239,7 +247,14 @@ export default function Scout() {
                     title={built ? undefined : "Not built yet"}
                     aria-current={current ? "page" : undefined}
                     onClick={() => {
-                      setView(mode === "Execute" ? "execute" : mode === "Predict" ? "predict" : "heatmap");
+                      setView(
+                        mode === "Execute" ? "execute"
+                          : mode === "Predict" ? "predict"
+                            : mode === "Self" ? "self" : "heatmap",
+                      );
+                      // Self-scouting is about us until another team is picked.
+                      const us = teams.data?.find((t) => t.name === "Cloud9");
+                      if (mode === "Self" && !team && us) setTeam(us.id);
                       setSpot(null);
                     }}
                     className={`w-full rounded px-3 py-1.5 text-left text-sm ${current ? "bg-panel text-accent" : built ? "" : "text-muted opacity-60"}`}
@@ -253,7 +268,7 @@ export default function Scout() {
         </nav>
 
         <main className="flex min-h-0 flex-1 flex-col">
-          <div role="group" aria-label="View" className={view === "execute" || view === "predict" ? "hidden" : "flex flex-wrap gap-2 px-3 pt-3"}>
+          <div role="group" aria-label="View" className={view === "execute" || fullPage ? "hidden" : "flex flex-wrap gap-2 px-3 pt-3"}>
             {VIEWS.map(([id, label]) => (
               <button
                 key={id}
@@ -291,9 +306,25 @@ export default function Scout() {
           {view === "predict" && (
             <Predictor map={map} team={team} teams={teams.data ?? []} />
           )}
-          <div className={view === "predict" ? "hidden" : "flex min-h-0 flex-1"}>
+          {view === "self" && (
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              <p role="status" className="p-4 text-sm text-muted empty:hidden">
+                {!team
+                  ? "Select a team."
+                  : scout.failed
+                    ? "Couldn't load data. Check that the API is running and the database is loaded."
+                    : scout.loading
+                      ? "Loading…"
+                      : ""}
+              </p>
+              {team && scout.data && (
+                <SelfPanel report={scout.data} heading={`${teamName} on ${map}`} />
+              )}
+            </div>
+          )}
+          <div className={fullPage ? "hidden" : "flex min-h-0 flex-1"}>
             <section aria-label="Map" className="relative min-w-0 flex-1">
-              {image && view !== "predict" && (
+              {image && !fullPage && (
                 <MapCanvas
                   key={`${map}-${view === "heatmap"}`} // refit when the panel opens
                   image={image}

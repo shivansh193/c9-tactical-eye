@@ -13,6 +13,7 @@ from .executes import Library, executes
 from .heatmap import Filters, Heatmap, heatmap
 from .maps import MAPS, image_url
 from .predict import Plan, Prediction, RoundState, model_report, predict_round, round_plan
+from .selfscout import SelfScout, self_scout
 from .operators import Operator, Profile, operator_profile, operators
 from .utility import Cluster, utility_clusters
 
@@ -162,6 +163,18 @@ def get_anti_strat(
     if not filters.team_id:
         raise HTTPException(422, "team_id is required")
     return anti_strat(db, filters)
+
+
+@app.get("/self-scout")
+def get_self_scout(
+    filters: Annotated[Filters, Query()],
+    db: duckdb.DuckDBPyConnection = Depends(get_db),
+) -> SelfScout:
+    if filters.map.title() not in MAPS:
+        raise HTTPException(404, f"Unknown map: {filters.map}")
+    if not filters.team_id:
+        raise HTTPException(422, "team_id is required")
+    return self_scout(db, filters)
 
 
 @app.get("/executes")

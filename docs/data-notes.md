@@ -83,3 +83,26 @@ did not close properly. Bench players with all-zero stats are left out on purpos
 - Tried and left out: a team-strength term raised AUC to 0.707. Not used, so the
   what-if sliders stay team-independent. Agent synergy was not tried.
 - "Next buy" and pattern counts are plain history, not predictions from the model.
+
+## Self-scouting
+
+- A habit is a repeated choice: plant site, who is in the opening duel, Operator
+  on full buys, buy after a lost pistol, and where each ability is cast from.
+- Concentration is the chance that two different rounds made the same choice. It
+  does not inflate with small samples the way a top share does.
+- A habit's number is its rank against teams with at least 12 rounds on that map
+  (at least 8 teams). The score is the mean of those numbers, given at least 3.
+- Utility spots are listed when one area covers 45% of the rounds with a cast and
+  is 15 points above other teams. Without the second rule the list filled with
+  abilities everyone casts from the same place.
+- Changes compare the last 5 maps with earlier ones: KL divergence of at least
+  0.10 nats and a z-test corrected for the number of options tested.
+- Calibration on 40 team-maps with 10 or more maps: 1.9 changes flagged each,
+  against 0.23 when the match order was shuffled. Roughly 1 flag in 8 may be chance.
+  With the PRD-style threshold alone and no correction, shuffled order flagged as
+  many as the real order.
+- Win counts are what happened, not evidence that another option would win more.
+- Cloud9's matches in this data are from 2025 only. Cloud9 GC has 2026 matches.
+- Not built: the PRD's isolation forest (too few matches per map to fit one) and
+  alerts "since last analysis" (nothing stores earlier results). Default defence
+  positions are only covered through where defenders cast utility.

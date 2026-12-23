@@ -149,3 +149,47 @@ export type ModelReport = {
   coin_flip_brier: number;
   calibration: { predicted: number; actual: number; rounds: number }[];
 };
+
+export type Choice = {
+  kind: string;
+  side: "ATK" | "DEF" | null;
+  title: string;
+  trials: number;
+  percentile: number | null;
+  teams: number;
+  options: {
+    name: string;
+    hits: number;
+    share: number;
+    wins: number;
+    field_share: number | null;
+  }[];
+};
+export type SelfScout = {
+  score: number | null;
+  maps: number;
+  rounds: number;
+  choices: Choice[];
+  spots: {
+    side: "ATK" | "DEF";
+    agent: string;
+    ability: string;
+    area: string;
+    hits: number;
+    trials: number;
+    share: number;
+    wins: number;
+    field_share: number | null;
+    alternatives: [string, number][];
+  }[];
+  changes: {
+    title: string;
+    side: "ATK" | "DEF";
+    option: string;
+    before_hits: number;
+    before_trials: number;
+    recent_hits: number;
+    recent_trials: number;
+    kl: number;
+  }[];
+};

@@ -77,6 +77,7 @@ CREATE TABLE IF NOT EXISTS player_rounds (
     first_kill BOOLEAN,
     first_death BOOLEAN,
     kast BOOLEAN,
+    ult_points INTEGER,
     PRIMARY KEY (round_id, player_id)
 );
 

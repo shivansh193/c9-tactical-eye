@@ -12,6 +12,7 @@ from .antistrat import Tendency, anti_strat
 from .executes import Library, executes
 from .heatmap import Filters, Heatmap, heatmap
 from .maps import MAPS, image_url
+from .predict import Plan, Prediction, RoundState, model_report, predict_round, round_plan
 from .operators import Operator, Profile, operator_profile, operators
 from .utility import Cluster, utility_clusters
 
@@ -173,3 +174,30 @@ def get_executes(
     if not filters.team_id:
         raise HTTPException(422, "team_id is required")
     return executes(db, filters)
+
+
+@app.get("/model")
+def get_model() -> dict:
+    return model_report()
+
+
+@app.get("/predict-round")
+def get_prediction(
+    state: Annotated[RoundState, Query()],
+    db: duckdb.DuckDBPyConnection = Depends(get_db),
+) -> Prediction:
+    if state.map.title() not in MAPS:
+        raise HTTPException(404, f"Unknown map: {state.map}")
+    return predict_round(db, state)
+
+
+@app.get("/round-plan")
+def get_round_plan(
+    filters: Annotated[Filters, Query()],
+    db: duckdb.DuckDBPyConnection = Depends(get_db),
+) -> Plan:
+    if filters.map.title() not in MAPS:
+        raise HTTPException(404, f"Unknown map: {filters.map}")
+    if not (filters.team_id and filters.side and filters.buy_type):
+        raise HTTPException(422, "team_id, side and buy_type are required")
+    return round_plan(db, filters)

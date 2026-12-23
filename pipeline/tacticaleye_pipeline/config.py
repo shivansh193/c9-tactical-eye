@@ -14,6 +14,10 @@ def data_dir() -> Path:
     return Path(os.environ.get("STL_DATA_DIR", default))
 
 
+def model_dir() -> Path:
+    return Path(os.environ.get("TACTICALEYE_MODEL", db_path().parent / "model"))
+
+
 def grid_api_key() -> str:
     key = os.environ.get("GRID_API_KEY", "").strip()
     if not key:

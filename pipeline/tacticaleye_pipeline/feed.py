@@ -234,7 +234,7 @@ def _emit_round(out, series_id, game_id, map_name, rnd, previous_winner, casts) 
             "hits_leg": hits.get("leg", 0), "damage_dealt": stats.get("damageDealt"),
             "first_kill": bool(kills) and kills[0]["player"] == pid,
             "first_death": bool(kills) and kills[0]["victim"] == pid,
-            "kast": kast[pid],
+            "kast": kast[pid], "ult_points": buy.get("ultimatePoints"),
         })
 
     zero = _time(rnd["zero"] or rnd["start"])

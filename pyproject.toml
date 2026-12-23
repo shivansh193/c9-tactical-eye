@@ -12,6 +12,7 @@ dependencies = [
   "pyarrow>=18",
   "pydantic>=2.8",
   "scikit-learn>=1.5",
+  "xgboost>=2.1",
   "uvicorn[standard]>=0.30",
   "zstandard>=0.23",
 ]

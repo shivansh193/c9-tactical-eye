@@ -1,0 +1,21 @@
+.venv/
+__pycache__/
+*.egg-info/
+build/
+.pytest_cache/
+.env
+.env.local
+data/*.duckdb
+data/*.wal
+node_modules/
+.next/
+.DS_Store
+.idea/
+
+# Hackathon data (Cloud9/GRID): licensed, must never be committed
+stl-hackathon-2026-grid-starter/
+*.zst
+*.jsonl
+*.parquet
+*.sqlite
+*.duckdb

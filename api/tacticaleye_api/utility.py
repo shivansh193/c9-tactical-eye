@@ -5,9 +5,10 @@ from math import ceil
 
 import duckdb
 import numpy as np
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sklearn.cluster import DBSCAN
 
+from .areas import area_of
 from .heatmap import Filters, player_round_filter
 from .maps import to_image
 from .stats import wilson
@@ -35,6 +36,8 @@ class Cluster(BaseModel):
     enough_data: bool
     median_seconds: float  # after buy time ends; negative means during it
     by_buy: dict[str, int]
+    area: str
+    round_ids: set[str] = Field(exclude=True)  # for the anti-strat engine
 
 
 def utility_clusters(db: duckdb.DuckDBPyConnection, f: Filters) -> list[Cluster]:
@@ -81,6 +84,7 @@ def utility_clusters(db: duckdb.DuckDBPyConnection, f: Filters) -> list[Cluster]
                 enough_data=agent_rounds >= MIN_ROUNDS,
                 median_seconds=round(float(np.median([c[5] for c in members])) / 1000, 1),
                 by_buy=dict(Counter(rounds.values())),
+                area=area_of(f.map.title(), *centre), round_ids=set(rounds),
             ))
     # Lower confidence bound first: a habit seen often beats 3 out of 3.
     return sorted(clusters, key=lambda c: (c.enough_data, c.low), reverse=True)

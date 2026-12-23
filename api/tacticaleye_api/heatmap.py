@@ -48,9 +48,9 @@ class Heatmap(BaseModel):
     maps: int
 
 
-def heatmap(db: duckdb.DuckDBPyConnection, f: Filters) -> Heatmap:
-    source, actor, x, y = _SOURCES[f.layer]
-    where = [_WHERE[f.layer], "g.valid", "lower(g.map) = lower($map)", f"{x} IS NOT NULL"]
+def player_round_filter(f: Filters) -> tuple[list[str], dict]:
+    """WHERE clauses over rounds r, games g, series s, player_rounds p, team_rounds t."""
+    where = ["g.valid", "lower(g.map) = lower($map)"]
     params: dict = {"map": f.map}
     for value, column, name in (
         (f.team_id, "p.team_id", "team"), (f.player_id, "p.player_id", "player"),
@@ -66,6 +66,13 @@ def heatmap(db: duckdb.DuckDBPyConnection, f: Filters) -> Heatmap:
     if f.until:
         where.append("s.played_at < $until + INTERVAL 1 DAY")
         params["until"] = f.until
+    return where, params
+
+
+def heatmap(db: duckdb.DuckDBPyConnection, f: Filters) -> Heatmap:
+    source, actor, x, y = _SOURCES[f.layer]
+    clauses, params = player_round_filter(f)
+    where = [_WHERE[f.layer], f"{x} IS NOT NULL", *clauses]
 
     matching = f"""
         SELECT {x} AS x, {y} AS y, r.id AS round_id, r.game_id

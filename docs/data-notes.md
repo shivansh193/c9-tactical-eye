@@ -123,3 +123,17 @@ did not close properly. Bench players with all-zero stats are left out on purpos
 - New players and new major patches are shown beside a shift. That is timing, not cause.
 - Roster changes come from who played, not from VLR.gg. A substitute looks like one.
 - Not built: site preference (too map-specific to follow across matches).
+
+## Public snapshot
+
+- The local static export includes Cloud9, Cloud9 GC and teams with valid maps whose event name
+  contains "VCT Americas". Team, map and side are the only interactive scouting filters.
+- Utility spots seen in only one round are omitted.
+- Heatmap cells with fewer than 2 events are omitted. This is the public-demo suppression rule,
+  not a guarantee of anonymity; organisers must approve publication before deployment.
+- Operator profiles and match-by-match style drift are unavailable. Execute examples, individual
+  event paths and opening-duel player choices are also omitted from snapshot responses.
+- Prediction snapshots use three fixed, team-independent inputs: standard full buy
+  (4200/4200 loadout, 3-3 score, +1 streak, 0/0 Operators, 20/20 ult points); attack economy
+  disadvantage (1800/4200, 2-5, -2, 0/1, 10/20); and attack economy advantage
+  (5000/3500, 6-2, +3, 1/0, 30/15). These are illustrative presets, not validated recommendations.

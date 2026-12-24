@@ -20,6 +20,9 @@
 # production
 /build
 
+# Locally generated, aggregate-only public demo snapshot
+/public/snapshot/
+
 # misc
 .DS_Store
 *.pem

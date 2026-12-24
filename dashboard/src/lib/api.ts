@@ -1,4 +1,22 @@
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+export const SNAPSHOT_MODE = process.env.NEXT_PUBLIC_SNAPSHOT === "1";
+
+export function snapshotFile(path: string): string {
+  const url = new URL(path, "http://tacticaleye.invalid");
+  const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+  const entries = [...url.searchParams.entries()].sort(([keyA, valueA], [keyB, valueB]) =>
+    compare(keyA, keyB) || compare(valueA, valueB),
+  );
+  const encode = (value: string) =>
+    encodeURIComponent(value)
+      .replace(/[!'()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`)
+      .replaceAll("%20", "+");
+  const query = entries
+    .map(([key, value]) => `${encode(key)}=${encode(value)}`)
+    .join("&")
+    .replaceAll("%", "~");
+  return `/snapshot${url.pathname}${query ? `__${query}` : ""}.json`;
+}
 
 export type Team = { id: string; name: string };
 export type Player = { id: string; name: string };
@@ -11,7 +29,8 @@ export type Heatmap = {
 };
 
 export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(`${API_URL}${path}`, { signal });
+  const url = SNAPSHOT_MODE ? snapshotFile(path) : `${API_URL}${path}`;
+  const response = await fetch(url, { signal });
   if (!response.ok) throw new Error(`${path} returned ${response.status}`);
   return (await response.json()) as T;
 }
@@ -100,11 +119,11 @@ export type Execute = {
   planted: number;
   median_plant_seconds: number | null;
   by_buy: Record<string, number>;
-  last_run: string;
+  last_run?: string;
   areas: [string, number][];
   utility: [string, string, number][];
-  steps: Step[];
-  examples: {
+  steps?: Step[];
+  examples?: {
     series_id: string;
     game_number: number;
     round_num: number;

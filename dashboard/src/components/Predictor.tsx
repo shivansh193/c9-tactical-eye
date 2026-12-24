@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { ModelReport, Prediction, RoundPlan, Team } from "@/lib/api";
+import { SNAPSHOT_MODE } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 
 const percent = (value: number) => `${Math.round(value * 100)}%`;
@@ -12,6 +13,26 @@ const START = {
   atk_operators: 0, def_operators: 0, atk_ult_points: 20, def_ult_points: 20,
 };
 type State = typeof START;
+
+const PRESETS: { id: string; label: string; state: State }[] = [
+  { id: "standard", label: "Standard full buy", state: START },
+  {
+    id: "attack_economy",
+    label: "Attack economy disadvantage",
+    state: {
+      atk_loadout: 1800, def_loadout: 4200, atk_score: 2, def_score: 5, atk_streak: -2,
+      atk_operators: 0, def_operators: 1, atk_ult_points: 10, def_ult_points: 20,
+    },
+  },
+  {
+    id: "attack_advantage",
+    label: "Attack economy advantage",
+    state: {
+      atk_loadout: 5000, def_loadout: 3500, atk_score: 6, def_score: 2, atk_streak: 3,
+      atk_operators: 1, def_operators: 0, atk_ult_points: 30, def_ult_points: 15,
+    },
+  },
+];
 
 // label, min, max, step
 const INPUTS: [keyof State, string, number, number, number][] = [
@@ -64,11 +85,14 @@ function Calibration({ report }: { report: ModelReport }) {
 
 export default function Predictor({ map, team, teams }: { map: string; team: string; teams: Team[] }) {
   const [state, setState] = useState<State>(START);
+  const [presetId, setPresetId] = useState("standard");
   const [side, setSide] = useState("ATK");
   const [buy, setBuy] = useState("full");
 
+  const fixedState = PRESETS.find((preset) => preset.id === presetId)!.state;
+  const inputs = SNAPSHOT_MODE ? fixedState : state;
   const query = new URLSearchParams({ map });
-  for (const [key, value] of Object.entries(state)) query.set(key, String(value));
+  for (const [key, value] of Object.entries(inputs)) query.set(key, String(value));
   const prediction = useApi<Prediction>(`/predict-round?${query}`);
   const report = useApi<ModelReport>("/model");
   const plan = useApi<RoundPlan>(
@@ -82,7 +106,9 @@ export default function Predictor({ map, team, teams }: { map: string; team: str
     <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 text-sm">
       {prediction.failed && (
         <p role="status" className="text-amber-400">
-          No estimate. Check the API is running and the model has been trained.
+          {SNAPSHOT_MODE
+            ? "No saved estimate for this map and preset."
+            : "No estimate. Check the API is running and the model has been trained."}
         </p>
       )}
 
@@ -110,25 +136,55 @@ export default function Predictor({ map, team, teams }: { map: string; team: str
         <p className="text-muted">The estimate does not know which teams are playing.</p>
       </section>
 
-      <section aria-label="Round state" className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
-        {INPUTS.map(([key, label, min, max, step]) => (
-          <label key={key} className="block">
-            <span className="flex justify-between">
-              <span className="text-muted">{label}</span>
-              <span className="font-mono">{state[key]}</span>
-            </span>
-            <input
-              type="range"
-              className="w-full accent-[#00aeef]"
-              min={min}
-              max={max}
-              step={step}
-              value={state[key]}
-              onChange={(e) => setState((s) => ({ ...s, [key]: Number(e.target.value) }))}
-            />
+      {SNAPSHOT_MODE ? (
+        <section aria-label="Fixed round scenarios" className="rounded border border-line p-3">
+          <label className="block">
+            <span className="mr-2 text-muted">Precomputed scenario</span>
+            <select
+              aria-label="Precomputed scenario"
+              className={control}
+              value={presetId}
+              onChange={(e) => setPresetId(e.target.value)}
+            >
+              {PRESETS.map((preset) => (
+                <option key={preset.id} value={preset.id}>{preset.label}</option>
+              ))}
+            </select>
           </label>
-        ))}
-      </section>
+          <dl className="mt-3 grid gap-x-6 gap-y-1 sm:grid-cols-2">
+            {INPUTS.map(([key, label]) => (
+              <div key={key} className="flex justify-between gap-2">
+                <dt className="text-muted">{label}</dt>
+                <dd className="font-mono">{inputs[key]}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="mt-2 text-xs text-muted">
+            Public snapshot estimates are saved for these three fixed input combinations only.
+            Arbitrary slider values are not available.
+          </p>
+        </section>
+      ) : (
+        <section aria-label="Round state" className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+          {INPUTS.map(([key, label, min, max, step]) => (
+            <label key={key} className="block">
+              <span className="flex justify-between">
+                <span className="text-muted">{label}</span>
+                <span className="font-mono">{state[key]}</span>
+              </span>
+              <input
+                type="range"
+                className="w-full accent-[#00aeef]"
+                min={min}
+                max={max}
+                step={step}
+                value={state[key]}
+                onChange={(e) => setState((s) => ({ ...s, [key]: Number(e.target.value) }))}
+              />
+            </label>
+          ))}
+        </section>
+      )}
 
       <section aria-label="Team history" className="rounded border border-line p-3">
         <div className="mb-2 flex flex-wrap items-center gap-2">

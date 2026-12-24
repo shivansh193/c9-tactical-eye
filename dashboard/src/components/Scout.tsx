@@ -15,6 +15,7 @@ import type {
   Team,
   Tendency,
 } from "@/lib/api";
+import { SNAPSHOT_MODE } from "@/lib/api";
 import {
   agentColor,
   heatLayers,
@@ -89,39 +90,57 @@ export default function Scout() {
     setFilters((f) => ({ ...f, [key]: value }));
   };
 
-  const maps = useApi<MapInfo[]>("/maps");
   const teams = useApi<Team[]>("/teams");
-  const players = useApi<Player[]>(team ? `/players?team_id=${team}` : null);
-  const agents = useApi<string[]>("/agents");
+  const defaultTeam = teams.data?.find((t) => t.name === "Cloud9")?.id ?? "";
+  const selectedTeam = SNAPSHOT_MODE ? team || defaultTeam : team;
+  const maps = useApi<MapInfo[]>(
+    SNAPSHOT_MODE
+      ? selectedTeam
+        ? `/maps?team_id=${encodeURIComponent(selectedTeam)}`
+        : null
+      : "/maps",
+  );
+  const players = useApi<Player[]>(!SNAPSHOT_MODE && selectedTeam ? `/players?team_id=${selectedTeam}` : null);
+  const agents = useApi<string[]>(SNAPSHOT_MODE ? null : "/agents");
+  const selectedMap =
+    SNAPSHOT_MODE && !maps.loading && maps.data?.length && !maps.data.some((info) => info.name === map)
+      ? maps.data[0].name
+      : map;
+  const teamMapReady =
+    !SNAPSHOT_MODE || (!maps.loading && !!maps.data?.some((info) => info.name === selectedMap));
 
   // Operator and anti-strat views only take team, map, side and dates.
   const { player, agent, buy_type, side, since, until } = filters;
   const query = (extra: Record<string, string>) => {
-    const all = { map, team_id: team, side, since, until, ...extra };
+    const all = { map: selectedMap, team_id: selectedTeam, side, since, until, ...extra };
     return new URLSearchParams(Object.entries(all).filter(([, value]) => value)).toString();
   };
   const narrow = { agent, buy_type, player_id: player };
   const heat = useApi<Heatmap>(
-    view === "heatmap" ? `/heatmap?${query({ ...narrow, layer })}` : null,
+    view === "heatmap" && teamMapReady ? `/heatmap?${query({ ...narrow, layer })}` : null,
   );
   const utility = useApi<Cluster[]>(
-    view === "utility" && team ? `/utility-clusters?${query(narrow)}` : null,
+    view === "utility" && selectedTeam && teamMapReady ? `/utility-clusters?${query(narrow)}` : null,
   );
-  const operators = useApi<Operator[]>(view === "operator" ? `/operators?${query({})}` : null);
+  const operators = useApi<Operator[]>(
+    view === "operator" && !SNAPSHOT_MODE && teamMapReady ? `/operators?${query({})}` : null,
+  );
   const chosen = operators.data?.some((o) => o.player_id === operator) ? operator : "";
   const profile = useApi<Profile>(
-    view === "operator" && chosen ? `/operator-profile?${query({ player_id: chosen })}` : null,
+    view === "operator" && !SNAPSHOT_MODE && chosen ? `/operator-profile?${query({ player_id: chosen })}` : null,
   );
   const antiStrat = useApi<Tendency[]>(
-    view === "antistrat" && team ? `/anti-strat?${query({})}` : null,
+    view === "antistrat" && selectedTeam && teamMapReady ? `/anti-strat?${query({})}` : null,
   );
   const library = useApi<ExecuteLibrary>(
-    view === "execute" && team ? `/executes?${query({ side: "" })}` : null,
+    view === "execute" && selectedTeam && teamMapReady ? `/executes?${query({ side: "" })}` : null,
   );
   const scout = useApi<SelfScout>(
-    view === "self" && team ? `/self-scout?${query({})}` : null,
+    view === "self" && selectedTeam && teamMapReady ? `/self-scout?${query({})}` : null,
   );
-  const drift = useApi<Drift>(view === "drift" && team ? `/drift?team_id=${team}` : null);
+  const drift = useApi<Drift>(
+    view === "drift" && !SNAPSHOT_MODE && selectedTeam ? `/drift?team_id=${selectedTeam}` : null,
+  );
   // Predict, Self and Drift fill the page instead of drawing on the map.
   const fullPage = view === "predict" || view === "self" || view === "drift";
   const request = {
@@ -135,7 +154,7 @@ export default function Scout() {
     predict: heat, // the predictor loads its own data
   }[view];
 
-  const image = maps.data?.find((m) => m.name === map)?.image;
+  const image = maps.data?.find((m) => m.name === selectedMap)?.image;
   const active = LAYERS.find((l) => l.id === layer)!;
   const data = heat.data;
   const clusters = utility.data ?? [];
@@ -201,10 +220,12 @@ export default function Scout() {
             null,
             () => {},
           );
-  const teamName = teams.data?.find((t) => t.id === team)?.name;
+  const teamName = teams.data?.find((t) => t.id === selectedTeam)?.name;
 
   const playerName = players.data?.find((p) => p.id === filters.player)?.name;
-  const subject = [teamName ?? "All teams", playerName].filter(Boolean).join(" / ");
+  const subject = [teamName ?? (SNAPSHOT_MODE ? "Select a team" : "All teams"), playerName]
+    .filter(Boolean)
+    .join(" / ");
 
   return (
     <div className="flex h-dvh min-h-[36rem] flex-col">
@@ -214,8 +235,8 @@ export default function Scout() {
         </h1>
         <Picker
           label="Team"
-          value={team}
-          all="All teams"
+          value={selectedTeam}
+          all={SNAPSHOT_MODE ? undefined : "All teams"}
           onChange={(value) => {
             setTeam(value);
             setSpot(null);
@@ -226,16 +247,23 @@ export default function Scout() {
         />
         <Picker
           label="Map"
-          value={map}
+          value={selectedMap}
           disabled={view === "drift"} // drift covers every map
           onChange={(value) => {
             setMap(value);
             setSpot(null);
             setPlay(0);
           }}
-          options={(maps.data ?? [{ name: map }]).map((m) => [m.name, m.name])}
+          options={(maps.data ?? [{ name: selectedMap }]).map((m) => [m.name, m.name])}
         />
       </header>
+      {SNAPSHOT_MODE && (
+        <p role="note" className="border-b border-line px-4 py-2 text-xs text-muted">
+          Public snapshot: team, map, and side aggregates only. Player, agent, buy, and date filters
+          are omitted; individual Operator profiles and match-by-match Drift are unavailable.
+          Heatmap cells with fewer than 2 events are hidden.
+        </p>
+      )}
 
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <nav aria-label="Modes" className="border-line p-3 md:w-40 md:border-r">
@@ -244,12 +272,19 @@ export default function Scout() {
               const current =
                 mode === ({ execute: "Execute", predict: "Predict", self: "Self", drift: "Drift" }[view as string] ?? "Scout");
               const built = ["Scout", "Execute", "Predict", "Self", "Drift"].includes(mode);
+              const available = built && !(SNAPSHOT_MODE && mode === "Drift");
               return (
                 <li key={mode}>
                   <button
                     type="button"
-                    disabled={!built}
-                    title={built ? undefined : "Not built yet"}
+                    disabled={!available}
+                    title={
+                      !built
+                        ? "Not built yet"
+                        : SNAPSHOT_MODE && mode === "Drift"
+                          ? "Unavailable: public snapshot omits match-level dates and identifiers"
+                          : undefined
+                    }
                     aria-current={current ? "page" : undefined}
                     onClick={() => {
                       setView(
@@ -260,10 +295,10 @@ export default function Scout() {
                       );
                       // Self-scouting is about us until another team is picked.
                       const us = teams.data?.find((t) => t.name === "Cloud9");
-                      if (mode === "Self" && !team && us) setTeam(us.id);
+                      if (mode === "Self" && !selectedTeam && us) setTeam(us.id);
                       setSpot(null);
                     }}
-                    className={`w-full rounded px-3 py-1.5 text-left text-sm ${current ? "bg-panel text-accent" : built ? "" : "text-muted opacity-60"}`}
+                    className={`w-full rounded px-3 py-1.5 text-left text-sm ${current ? "bg-panel text-accent" : available ? "" : "text-muted opacity-60"}`}
                   >
                     {mode}
                   </button>
@@ -279,12 +314,18 @@ export default function Scout() {
               <button
                 key={id}
                 type="button"
+                disabled={SNAPSHOT_MODE && id === "operator"}
+                title={
+                  SNAPSHOT_MODE && id === "operator"
+                    ? "Unavailable: this view contains individual player profiles"
+                    : undefined
+                }
                 aria-pressed={id === view}
                 onClick={() => {
                   setView(id);
                   setSpot(null);
                 }}
-                className={`border-b-2 px-2 pb-1 text-sm ${id === view ? "border-accent" : "border-transparent text-muted"}`}
+                className={`border-b-2 px-2 pb-1 text-sm ${id === view ? "border-accent" : "border-transparent text-muted"} ${SNAPSHOT_MODE && id === "operator" ? "opacity-50" : ""}`}
               >
                 {label}
               </button>
@@ -310,37 +351,41 @@ export default function Scout() {
           </div>
 
           {view === "predict" && (
-            <Predictor map={map} team={team} teams={teams.data ?? []} />
+            <Predictor map={selectedMap} team={selectedTeam} teams={teams.data ?? []} />
           )}
           {view === "self" && (
             <div className="min-h-0 flex-1 overflow-y-auto">
               <p role="status" className="p-4 text-sm text-muted empty:hidden">
-                {!team
+                {!selectedTeam
                   ? "Select a team."
                   : scout.failed
-                    ? "Couldn't load data. Check that the API is running and the database is loaded."
+                    ? SNAPSHOT_MODE
+                      ? "Snapshot answer missing; regenerate the local snapshot before building."
+                      : "Couldn't load data. Check that the API is running and the database is loaded."
                     : scout.loading
                       ? "Loading…"
                       : ""}
               </p>
-              {team && scout.data && (
-                <SelfPanel report={scout.data} heading={`${teamName} on ${map}`} />
+              {selectedTeam && scout.data && (
+                <SelfPanel report={scout.data} heading={`${teamName} on ${selectedMap}`} />
               )}
             </div>
           )}
           {view === "drift" && (
             <div className="min-h-0 flex-1 overflow-y-auto">
               <p role="status" className="p-4 text-sm text-muted empty:hidden">
-                {!team
+                {!selectedTeam
                   ? "Select a team to see how its style has changed."
                   : drift.failed
-                    ? "Couldn't load data. Check that the API is running and the database is loaded."
+                    ? SNAPSHOT_MODE
+                      ? "Snapshot answer missing; regenerate the local snapshot before building."
+                      : "Couldn't load data. Check that the API is running and the database is loaded."
                     : drift.loading
                       ? "Loading…"
                       : ""}
               </p>
-              {team && drift.data && (
-                <DriftPanel key={team} report={drift.data} heading={teamName ?? ""} />
+              {selectedTeam && drift.data && (
+                <DriftPanel key={selectedTeam} report={drift.data} heading={teamName ?? ""} />
               )}
             </div>
           )}
@@ -348,7 +393,7 @@ export default function Scout() {
             <section aria-label="Map" className="relative min-w-0 flex-1">
               {image && !fullPage && (
                 <MapCanvas
-                  key={`${map}-${view === "heatmap"}`} // refit when the panel opens
+                  key={`${selectedMap}-${view === "heatmap"}`} // refit when the panel opens
                   image={image}
                   layers={layers}
                   tooltip={({ object }) => {
@@ -374,8 +419,10 @@ export default function Scout() {
                 className="pointer-events-none absolute inset-x-0 top-2 text-center text-sm text-muted"
               >
                 {request.failed || maps.failed
-                  ? "Couldn't load data. Check that the API is running and the database is loaded."
-                  : (view === "utility" || view === "antistrat" || view === "execute") && !team
+                  ? SNAPSHOT_MODE
+                    ? "Snapshot answer missing; regenerate the local snapshot before building."
+                    : "Couldn't load data. Check that the API is running and the database is loaded."
+                  : (view === "utility" || view === "antistrat" || view === "execute") && !selectedTeam
                     ? "Select a team to see its habits."
                     : request.loading
                       ? "Loading…"
@@ -385,7 +432,9 @@ export default function Scout() {
                           (view === "antistrat" && antiStrat.data?.length === 0) ||
                           (view === "execute" && library.data?.executes.length === 0)
                         ? "Nothing matches these filters."
-                        : ""}
+                        : view === "execute" && SNAPSHOT_MODE
+                          ? "Repeated team-pattern aggregates only; example-round identifiers and event paths are omitted."
+                          : ""}
               </p>
             </section>
             {view !== "heatmap" && (
@@ -397,7 +446,7 @@ export default function Scout() {
                     tendencies={tendencies}
                     selected={spot}
                     onSelect={setSpot}
-                    heading={`${teamName} on ${map}`}
+                    heading={`${teamName} on ${selectedMap}`}
                   />
                 ) : view === "utility" ? (
                   <UtilityPanel clusters={clusters} selected={spot} onSelect={setSpot} />
@@ -419,7 +468,7 @@ export default function Scout() {
             {data ? (
               <p className={heat.loading ? "opacity-50" : ""}>
                 <span className="text-muted">
-                  {subject} on {map}:{" "}
+                  {subject} on {selectedMap}:{" "}
                 </span>
                 <span className="font-mono">{data.events.toLocaleString()}</span>{" "}
                 {active.label.toLowerCase()} from{" "}
@@ -444,13 +493,13 @@ export default function Scout() {
       </div>
 
       <footer className={view === "predict" || view === "drift" ? "hidden" : "flex flex-wrap items-center gap-2 border-t border-line p-3"}>
-        {(view === "heatmap" || view === "utility") && (
+        {!SNAPSHOT_MODE && (view === "heatmap" || view === "utility") && (
           <>
         <Picker
           label="Player"
           value={filters.player}
-          all={team ? "All players" : "Pick a team for players"}
-          disabled={!team}
+          all={selectedTeam ? "All players" : "Pick a team for players"}
+          disabled={!selectedTeam}
           onChange={set("player")}
           options={(players.data ?? []).map((p) => [p.id, p.name])}
         />
@@ -472,7 +521,7 @@ export default function Scout() {
           options={[["ATK", "Attack"], ["DEF", "Defence"]]}
         />
         )}
-        {(view === "heatmap" || view === "utility") && (
+        {!SNAPSHOT_MODE && (view === "heatmap" || view === "utility") && (
         <Picker
           label="Buy type"
           value={filters.buy_type}
@@ -481,7 +530,7 @@ export default function Scout() {
           options={[["full", "Full"], ["force", "Force"], ["bonus", "Bonus"], ["eco", "Eco and pistol"]]}
         />
         )}
-        {(["since", "until"] as const).map((key) => (
+        {!SNAPSHOT_MODE && (["since", "until"] as const).map((key) => (
           <label key={key} className="flex items-center gap-1 text-sm text-muted">
             {key === "since" ? "From" : "To"}
             <input

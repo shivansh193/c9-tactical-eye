@@ -1,4 +1,5 @@
 import type { Execute, ExecuteLibrary, Step } from "@/lib/api";
+import { SNAPSHOT_MODE } from "@/lib/api";
 
 const percent = (value: number) => `${Math.round(value * 100)}%`;
 const words = (id: string) => id.replaceAll("-", " ");
@@ -24,7 +25,7 @@ function Detail({ execute }: { execute: Execute }) {
         {Object.entries(execute.by_buy)
           .map(([buy, n]) => `${buy} ${n}`)
           .join(", ")}
-        . Last run {execute.last_run}.
+        {execute.last_run && `. Last run ${execute.last_run}.`}
       </span>
       <span className="block">
         <span className="text-muted">Common utility: </span>
@@ -32,23 +33,27 @@ function Detail({ execute }: { execute: Execute }) {
           .map(([agent, ability, n]) => `${agent} ${words(ability)} (${n})`)
           .join(", ") || "none"}
       </span>
-      <span className="block">
-        <span className="text-muted">Most typical round, numbered on the map:</span>
-        {execute.steps.map((step, i) => (
-          <span key={i} className="block">
-            {i + 1}. {describe(step)}
-          </span>
-        ))}
-      </span>
-      <span className="block">
-        <span className="text-muted">Rounds to review:</span>
-        {execute.examples.map((e) => (
-          <span key={`${e.series_id}-${e.game_number}-${e.round_num}`} className="block">
-            {e.date} · series {e.series_id}, map {e.game_number}, round {e.round_num} ·{" "}
-            {e.won ? "won" : "lost"}
-          </span>
-        ))}
-      </span>
+      {execute.steps?.length ? (
+        <span className="block">
+          <span className="text-muted">Most typical round, numbered on the map:</span>
+          {execute.steps.map((step, i) => (
+            <span key={i} className="block">
+              {i + 1}. {describe(step)}
+            </span>
+          ))}
+        </span>
+      ) : null}
+      {execute.examples?.length ? (
+        <span className="block">
+          <span className="text-muted">Rounds to review:</span>
+          {execute.examples.map((e) => (
+            <span key={`${e.series_id}-${e.game_number}-${e.round_num}`} className="block">
+              {e.date} · series {e.series_id}, map {e.game_number}, round {e.round_num} ·{" "}
+              {e.won ? "won" : "lost"}
+            </span>
+          ))}
+        </span>
+      ) : null}
     </span>
   );
 }
@@ -62,6 +67,12 @@ export default function ExecutePanel(props: {
   if (!library) return null;
   return (
     <div className="space-y-2">
+      {SNAPSHOT_MODE && (
+        <p className="text-xs text-muted">
+          Public view shows only repeated team-pattern aggregates; individual event paths and
+          example-round identifiers are omitted.
+        </p>
+      )}
       <p className="text-xs text-muted">
         {library.assigned} of {library.analysed} attack rounds fall into a repeated pattern. The
         rest were one-offs. Names are automatic.

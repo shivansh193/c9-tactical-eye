@@ -1,9 +1,11 @@
 import type { NextConfig } from "next";
 
+const snapshotBuild = process.env.NEXT_PUBLIC_SNAPSHOT === "1";
+
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  ...(snapshotBuild ? { output: "export" as const } : {}),
+  cacheComponents: !snapshotBuild,
+  partialPrefetching: !snapshotBuild,
   turbopack: {
     rules: {
       "*.css": {

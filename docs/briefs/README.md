@@ -19,7 +19,11 @@ what was changed by hand. The tooling explanation is written from this log, so r
 what happened.
 
 ## Log
-(empty: no JetBrains tool has been used on this project yet)
+- 2026-12-24, Junie CLI 26.9.7: implemented brief 01 (snapshot exporter, static build mode,
+  dashboard changes, three tests, handoff notes). It did not run the exporter on real data.
+  Afterwards, with Claude Code: ran the export, dropped utility spots seen in only one round
+  (with a test), moved Junie's handoff notes to `docs/public-demo.md`, restored the brief, and
+  checked the static build in a browser.
 
 ## Submission checklist (deadline 13 Jan 2027, 12:30 am IST)
 - [ ] Demo link, free to use until 3 Feb 2027

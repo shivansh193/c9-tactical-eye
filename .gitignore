@@ -22,3 +22,7 @@ stl-hackathon-2026-grid-starter/
 
 # Trained on licensed data
 data/model/
+
+# Aggregates exported for the public demo: deployed directly, not committed
+demo-snapshot/
+dashboard/public/snapshot/

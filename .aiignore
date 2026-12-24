@@ -1,0 +1,10 @@
+# Keep AI tools away from licensed data, data-trained models and secrets
+data/
+.env
+.env.local
+*.zst
+*.jsonl
+*.parquet
+*.sqlite
+*.duckdb
+demo-snapshot/

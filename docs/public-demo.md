@@ -16,8 +16,9 @@ The exporter calls the existing API through FastAPI's `TestClient`, writes to
 That directory is ignored by Git. It must be empty before exporting; move aside an earlier local
 snapshot before rerunning. The snapshot is limited to Cloud9, Cloud9 GC and teams with valid
 VCT Americas rounds, with per-team map lists and team/map/side aggregates. Heatmap cells with
-fewer than 2 events and all single-event IDs/timestamps are excluded. Operator profiles and
-match-by-match Drift are disabled; Execute omits event paths/examples and Predict offers only
+fewer than 2 events and all single-event IDs/timestamps are excluded. Operator profiles include
+players with at least 12 rounds (omitting 1-kill timing bins and spots with fewer than 2 kills);
+match-by-match Drift is disabled; Execute omits event paths/examples and Predict offers only
 three documented precomputed scenarios.
 
 ## Build the static site

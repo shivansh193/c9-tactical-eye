@@ -1,4 +1,4 @@
-import type { Operator, Profile } from "@/lib/api";
+import { SNAPSHOT_MODE, type Operator, type Profile } from "@/lib/api";
 
 const percent = (value: number) => `${Math.round(value * 100)}%`;
 const THREAT = { High: "text-red-400", Medium: "text-amber-400", Low: "text-muted" };
@@ -66,6 +66,9 @@ function ProfileCard({ profile }: { profile: Profile }) {
       </p>
       <div>
         <p className="text-muted">When the kills happen (10s steps)</p>
+        {SNAPSHOT_MODE && (
+          <p className="text-xs text-muted">Bins with one kill are hidden.</p>
+        )}
         <div className="flex h-12 items-end gap-0.5">
           {profile.timing_histogram.map((kills, i) => (
             <div

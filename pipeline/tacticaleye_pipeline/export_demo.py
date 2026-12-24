@@ -100,6 +100,27 @@ def aggregate_self_scout(payload: dict) -> dict:
     return result
 
 
+def aggregate_operators(payload: list[dict]) -> list[dict]:
+    """List only players with enough data (the API's enough_data, 12 rounds)."""
+    return [op for op in payload if op.get("enough_data")]
+
+
+def aggregate_operator_profile(payload: dict) -> dict:
+    """Drop single-event details: median kill time under 2 kills, 1-count timing bins, and small spots."""
+    result = dict(payload)
+    if result.get("kills", 0) < 2:
+        result["median_kill_seconds"] = None
+    if "timing_histogram" in result:
+        result["timing_histogram"] = [
+            0 if count == 1 else count for count in result["timing_histogram"]
+        ]
+    if "spots" in result:
+        result["spots"] = [
+            spot for spot in result["spots"] if spot.get("kills", 0) >= 2
+        ]
+    return result
+
+
 def vct_americas_team_ids() -> set[str]:
     """Find teams that have a valid map in a VCT Americas series."""
     path = db_path()
@@ -187,6 +208,12 @@ def build_snapshot(client: TestClient | None = None) -> dict[Path, bytes]:
                           aggregate_anti_strat(_api_json(client, "/anti-strat", filters)))
                     _save(files, "/self-scout", filters,
                           aggregate_self_scout(_api_json(client, "/self-scout", filters)))
+                    ops = aggregate_operators(_api_json(client, "/operators", filters))
+                    _save(files, "/operators", filters, ops)
+                    for op in ops:
+                        profile_filters = {**filters, "player_id": op["player_id"]}
+                        _save(files, "/operator-profile", profile_filters,
+                              aggregate_operator_profile(_api_json(client, "/operator-profile", profile_filters)))
 
                 filters = {"map": map_name, "team_id": team_id}
                 _save(files, "/executes", filters,

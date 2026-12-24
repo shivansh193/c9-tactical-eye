@@ -6,6 +6,8 @@ from tacticaleye_pipeline.export_demo import (
     aggregate_anti_strat,
     aggregate_clusters,
     aggregate_executes,
+    aggregate_operator_profile,
+    aggregate_operators,
     aggregate_self_scout,
     snapshot_relative_path,
     suppress_small_heatmap_cells,
@@ -72,3 +74,41 @@ def test_utility_spots_from_a_single_round_are_dropped():
     assert aggregate_clusters([{"rounds": 1, "casts": 4}, {"rounds": 2, "casts": 2}]) == [
         {"rounds": 2, "casts": 2}
     ]
+
+
+def test_operator_listing_keeps_only_players_with_enough_data():
+    operators = [
+        {"player_id": "p1", "name": "Player 1", "rounds": 14, "enough_data": True},
+        {"player_id": "p2", "name": "Player 2", "rounds": 6, "enough_data": False},
+        {"player_id": "p3", "name": "Player 3", "rounds": 20, "enough_data": True},
+    ]
+    assert aggregate_operators(operators) == [
+        {"player_id": "p1", "name": "Player 1", "rounds": 14, "enough_data": True},
+        {"player_id": "p3", "name": "Player 3", "rounds": 20, "enough_data": True},
+    ]
+
+
+def test_operator_profile_sanitizes_single_event_details():
+    profile_few_kills = {
+        "player_id": "p1",
+        "kills": 1,
+        "median_kill_seconds": 18.5,
+        "timing_histogram": [1, 2, 0, 1, 3],
+        "spots": [{"kills": 1, "x": 10, "y": 20}, {"kills": 2, "x": 30, "y": 40}],
+    }
+    sanitized = aggregate_operator_profile(profile_few_kills)
+    assert sanitized["median_kill_seconds"] is None
+    assert sanitized["timing_histogram"] == [0, 2, 0, 0, 3]
+    assert sanitized["spots"] == [{"kills": 2, "x": 30, "y": 40}]
+
+    profile_many_kills = {
+        "player_id": "p2",
+        "kills": 5,
+        "median_kill_seconds": 22.0,
+        "timing_histogram": [0, 1, 4],
+        "spots": [{"kills": 3, "x": 5, "y": 5}],
+    }
+    sanitized_many = aggregate_operator_profile(profile_many_kills)
+    assert sanitized_many["median_kill_seconds"] == 22.0
+    assert sanitized_many["timing_histogram"] == [0, 0, 4]
+    assert sanitized_many["spots"] == [{"kills": 3, "x": 5, "y": 5}]

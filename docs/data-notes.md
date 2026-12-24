@@ -131,7 +131,9 @@ did not close properly. Bench players with all-zero stats are left out on purpos
 - Utility spots seen in only one round are omitted.
 - Heatmap cells with fewer than 2 events are omitted. This is the public-demo suppression rule,
   not a guarantee of anonymity; organisers must approve publication before deployment.
-- Operator profiles and match-by-match style drift are unavailable. Execute examples, individual
+- Operator profiles list players with 12 or more Operator rounds, by in-game name. Timing bins
+  with one kill, spots with fewer than 2 kills and a median from one kill are hidden.
+- Match-by-match style drift is unavailable. Execute examples, individual
   event paths and opening-duel player choices are also omitted from snapshot responses.
 - Prediction snapshots use three fixed, team-independent inputs: standard full buy
   (4200/4200 loadout, 3-3 score, +1 streak, 0/0 Operators, 20/20 ult points); attack economy

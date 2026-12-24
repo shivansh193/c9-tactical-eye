@@ -6,6 +6,7 @@ Run in this order, one Junie task per brief.
 |---|---|
 | [01 Public demo](01-public-demo.md) | A working demo link is required |
 | [02 Opponent brief](02-opponent-brief.md) | One coach-friendly page, printable as the report |
+| [03 Demo Operator profiles](03-demo-operator-profiles.md) | The category's headline view, in the demo |
 
 ## Before the first run
 1. Redeem the All Products Pack code, then the AI Ultimate code.
@@ -24,6 +25,9 @@ what happened.
   Afterwards, with Claude Code: ran the export, dropped utility spots seen in only one round
   (with a test), moved Junie's handoff notes to `docs/public-demo.md`, restored the brief, and
   checked the static build in a browser.
+- 2026-12-24, Junie CLI 26.9.7: implemented brief 03 (Operator profiles in the demo, two tests).
+  Claude Code re-ran the export, checked the profiles for single events, checked the Operators
+  view in a browser and updated `docs/data-notes.md`. No code changes were needed.
 
 ## Submission checklist (deadline 13 Jan 2027, 12:30 am IST)
 - [ ] Demo link, free to use until 3 Feb 2027

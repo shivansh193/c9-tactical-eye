@@ -123,11 +123,11 @@ export default function Scout() {
     view === "utility" && selectedTeam && teamMapReady ? `/utility-clusters?${query(narrow)}` : null,
   );
   const operators = useApi<Operator[]>(
-    view === "operator" && !SNAPSHOT_MODE && teamMapReady ? `/operators?${query({})}` : null,
+    view === "operator" && teamMapReady ? `/operators?${query({})}` : null,
   );
   const chosen = operators.data?.some((o) => o.player_id === operator) ? operator : "";
   const profile = useApi<Profile>(
-    view === "operator" && !SNAPSHOT_MODE && chosen ? `/operator-profile?${query({ player_id: chosen })}` : null,
+    view === "operator" && chosen ? `/operator-profile?${query({ player_id: chosen })}` : null,
   );
   const antiStrat = useApi<Tendency[]>(
     view === "antistrat" && selectedTeam && teamMapReady ? `/anti-strat?${query({})}` : null,
@@ -260,8 +260,8 @@ export default function Scout() {
       {SNAPSHOT_MODE && (
         <p role="note" className="border-b border-line px-4 py-2 text-xs text-muted">
           Public snapshot: team, map, and side aggregates only. Player, agent, buy, and date filters
-          are omitted; individual Operator profiles and match-by-match Drift are unavailable.
-          Heatmap cells with fewer than 2 events are hidden.
+          are omitted; match-by-match Drift is unavailable. Heatmap cells with fewer than 2 events
+          and timing bins with 1 kill are hidden.
         </p>
       )}
 
@@ -314,18 +314,12 @@ export default function Scout() {
               <button
                 key={id}
                 type="button"
-                disabled={SNAPSHOT_MODE && id === "operator"}
-                title={
-                  SNAPSHOT_MODE && id === "operator"
-                    ? "Unavailable: this view contains individual player profiles"
-                    : undefined
-                }
                 aria-pressed={id === view}
                 onClick={() => {
                   setView(id);
                   setSpot(null);
                 }}
-                className={`border-b-2 px-2 pb-1 text-sm ${id === view ? "border-accent" : "border-transparent text-muted"} ${SNAPSHOT_MODE && id === "operator" ? "opacity-50" : ""}`}
+                className={`border-b-2 px-2 pb-1 text-sm ${id === view ? "border-accent" : "border-transparent text-muted"}`}
               >
                 {label}
               </button>

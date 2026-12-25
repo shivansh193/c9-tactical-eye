@@ -26,3 +26,7 @@ data/model/
 # Aggregates exported for the public demo: deployed directly, not committed
 demo-snapshot/
 dashboard/public/snapshot/
+
+# Invented sample data and visitor copies
+data/sample/
+data/sandboxes/

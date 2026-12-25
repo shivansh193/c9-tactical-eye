@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { getJson } from "./api";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { dataRevision, getJson, onDataChange } from "./api";
 
 /** Loads a path; keeps the previous result on screen while the next one loads. */
 export function useApi<T>(path: string | null) {
   const [state, setState] = useState<{ path: string; data?: T; failed?: boolean }>();
+  const revision = useSyncExternalStore(onDataChange, dataRevision, () => 0);
   useEffect(() => {
     if (!path) return;
     const controller = new AbortController();
@@ -14,7 +15,7 @@ export function useApi<T>(path: string | null) {
       () => !controller.signal.aborted && setState({ path, failed: true }),
     );
     return () => controller.abort();
-  }, [path]);
+  }, [path, revision]);
   const current = state?.path === path;
   return {
     data: path && !(current && state?.failed) ? state?.data : undefined,

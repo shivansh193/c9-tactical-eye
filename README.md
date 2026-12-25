@@ -30,6 +30,25 @@ next to this one (or set `STL_DATA_DIR`), then load it. Takes about 90 seconds.
 
 The data is licensed for the hackathon only. Never commit it or the database built from it.
 
+## Add new matches
+
+Drop one match feed into a running app, without reloading everything:
+
+```bash
+TACTICALEYE_UPLOADS=local .venv/bin/uvicorn tacticaleye_api.main:app --reload
+```
+
+An **Add matches** button appears in the dashboard. Or import from the command
+line with `python -m tacticaleye_pipeline.importer events.jsonl.zst`. Every view
+updates from the new match. The round predictor only learns from it after
+`python -m tacticaleye_pipeline.train`. Ability slots are blank for imported
+matches, because they come from a separate supplement file.
+
+## Try it without the data
+
+The app also runs on invented matches, so it can be shown in public. See
+[docs/hosting.md](docs/hosting.md).
+
 ## Run
 
 API on http://localhost:8000 (docs at `/docs`):

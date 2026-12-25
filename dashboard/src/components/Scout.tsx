@@ -14,6 +14,7 @@ import type {
   SelfScout,
   Team,
   Tendency,
+  Uploads,
 } from "@/lib/api";
 import { SNAPSHOT_MODE } from "@/lib/api";
 import {
@@ -28,6 +29,7 @@ import { useApi } from "@/lib/useApi";
 import AntiStratPanel from "./AntiStratPanel";
 import DriftPanel from "./DriftPanel";
 import ExecutePanel, { describe } from "./ExecutePanel";
+import Matches from "./Matches";
 import OperatorPanel from "./OperatorPanel";
 import Predictor from "./Predictor";
 import SelfPanel from "./SelfPanel";
@@ -81,7 +83,7 @@ export default function Scout() {
   const [spot, setSpot] = useState<number | null>(null);
   const [operator, setOperator] = useState("");
   const [map, setMap] = useState("Ascent");
-  const [team, setTeam] = useState("");
+  const [picked, setTeam] = useState<string | null>(null);
   const [layer, setLayer] = useState<LayerId>("kills");
   const [filters, setFilters] = useState(EMPTY);
   const set = (key: keyof typeof EMPTY) => (value: string) => {
@@ -91,8 +93,10 @@ export default function Scout() {
   };
 
   const teams = useApi<Team[]>("/teams");
-  const defaultTeam = teams.data?.find((t) => t.name === "Cloud9")?.id ?? "";
-  const selectedTeam = SNAPSHOT_MODE ? team || defaultTeam : team;
+  const uploads = useApi<Uploads>(SNAPSHOT_MODE ? null : "/uploads");
+  // The snapshot opens on Cloud9. Invented data opens on the team that new matches feature.
+  const opening = SNAPSHOT_MODE ? "Cloud9" : uploads.data?.sample ? "Cobalt Foxes" : null;
+  const selectedTeam = picked ?? teams.data?.find((t) => t.name === opening)?.id ?? "";
   const maps = useApi<MapInfo[]>(
     SNAPSHOT_MODE
       ? selectedTeam
@@ -254,9 +258,19 @@ export default function Scout() {
             setSpot(null);
             setPlay(0);
           }}
-          options={(maps.data ?? [{ name: selectedMap }]).map((m) => [m.name, m.name])}
+          options={(maps.data ?? [{ name: selectedMap }])
+            // Only maps with matches, once the API has said which those are.
+            .filter((m) => !uploads.data || uploads.data.maps.includes(m.name))
+            .map((m) => [m.name, m.name])}
         />
+        {uploads.data && uploads.data.mode !== "off" && <Matches uploads={uploads.data} map={selectedMap} />}
       </header>
+      {uploads.data?.sample && (
+        <p role="note" className="border-b border-line px-4 py-2 text-xs text-amber-400">
+          Demo data: every team, player and match here is invented. The same app runs on real match
+          feeds on your own machine.
+        </p>
+      )}
       {SNAPSHOT_MODE && (
         <p role="note" className="border-b border-line px-4 py-2 text-xs text-muted">
           Public snapshot: team, map, and side aggregates only. Player, agent, buy, and date filters

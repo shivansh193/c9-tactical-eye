@@ -1,13 +1,16 @@
+import os
 from collections.abc import Iterator
 from typing import Annotated
 
 import duckdb
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from tacticaleye_pipeline.config import db_path
 
+from . import uploads
 from .antistrat import Tendency, anti_strat
 from .drift import Drift, drift
 from .executes import Library, executes
@@ -22,8 +25,10 @@ app = FastAPI(title="C9 TacticalEye API", version="0.1.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:3000"],
-    allow_methods=["GET"],
+    allow_methods=["GET", "POST", "DELETE"],
+    allow_headers=["X-Sandbox", "Content-Type"],
 )
+app.include_router(uploads.router)
 
 
 class Health(BaseModel):
@@ -42,12 +47,9 @@ class Player(BaseModel):
     team_id: str | None
 
 
-def get_db() -> Iterator[duckdb.DuckDBPyConnection]:
-    path = db_path()
-    if not path.exists():
-        raise HTTPException(503, "Database not initialised. Run the pipeline first.")
-    # Opened per request so the pipeline can take the write lock between requests.
-    con = duckdb.connect(str(path), read_only=True)
+def get_db(x_sandbox: uploads.Sandbox = None) -> Iterator[duckdb.DuckDBPyConnection]:
+    # Opened per request so an import can take the write lock between requests.
+    con = uploads.connect(x_sandbox)
     try:
         yield con
     finally:
@@ -223,3 +225,9 @@ def get_round_plan(
     if not (filters.team_id and filters.side and filters.buy_type):
         raise HTTPException(422, "team_id, side and buy_type are required")
     return round_plan(db, filters)
+
+
+# A hosted build serves the exported dashboard from the same origin. Mounted
+# last so it never hides an API route.
+if site := os.environ.get("TACTICALEYE_SITE"):
+    app.mount("/", StaticFiles(directory=site, html=True), name="site")

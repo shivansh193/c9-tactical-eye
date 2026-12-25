@@ -28,9 +28,76 @@ export type Heatmap = {
   maps: number;
 };
 
+export type Uploads = {
+  mode: "off" | "local" | "sandbox";
+  sample: boolean;
+  matches: number;
+  added: number;
+  max_bytes: number;
+  maps: string[];
+};
+export type Added = { series_id: string; date: string; teams: string[]; maps: string[]; rounds: number };
+
+// Identifies this browser's private copy of the data on a public server.
+let visitor = "";
+function sandbox(): string {
+  if (visitor) return visitor;
+  try {
+    visitor = localStorage.getItem("sandbox") ?? "";
+  } catch {}
+  if (!visitor) {
+    const hex = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+      b.toString(16).padStart(2, "0"),
+    ).join("");
+    visitor = hex.replace(/^(.{8})(.{4})(.{4})(.{4})/, "$1-$2-$3-$4-");
+    try {
+      localStorage.setItem("sandbox", visitor);
+    } catch {}
+  }
+  return visitor;
+}
+
+// Bumped whenever the data changes, so that every open view fetches again.
+let revision = 0;
+const listeners = new Set<() => void>();
+export const dataRevision = () => revision;
+export function onDataChange(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+async function send<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${API_URL}${path}`, {
+    ...init,
+    headers: { "X-Sandbox": sandbox() },
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(typeof body?.detail === "string" ? body.detail : `Failed (${response.status})`);
+  }
+  return (await response.json()) as T;
+}
+
+async function change<T>(path: string, init: RequestInit): Promise<T> {
+  const result = await send<T>(path, init);
+  revision += 1;
+  listeners.forEach((listener) => listener());
+  return result;
+}
+
+/** Uploads a match feed, or without a file asks the server to invent one. */
+export const addMatch = (file: File | null, map: string) =>
+  change<Added>(file ? "/matches" : `/matches/sample?map=${encodeURIComponent(map)}`, {
+    method: "POST",
+    body: file,
+  });
+export const resetMatches = () => change<Uploads>("/sandbox", { method: "DELETE" });
+export const sampleFileUrl = (map: string) =>
+  `${API_URL}/matches/sample-file?map=${encodeURIComponent(map)}`;
+
 export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const url = SNAPSHOT_MODE ? snapshotFile(path) : `${API_URL}${path}`;
-  const response = await fetch(url, { signal });
+  if (!SNAPSHOT_MODE) return send<T>(path, { signal });
+  const response = await fetch(snapshotFile(path), { signal });
   if (!response.ok) throw new Error(`${path} returned ${response.status}`);
   return (await response.json()) as T;
 }

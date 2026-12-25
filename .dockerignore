@@ -1,0 +1,17 @@
+# Allow-list: everything is kept out unless named here, so that data, databases,
+# models and snapshots can never reach a public image.
+*
+!pyproject.toml
+!pipeline/**
+!api/**
+!dashboard/**
+dashboard/node_modules
+dashboard/.next
+dashboard/out
+dashboard/public/snapshot
+dashboard/**/.env*
+**/__pycache__
+**/*.duckdb
+**/*.zst
+**/*.jsonl
+**/.env*

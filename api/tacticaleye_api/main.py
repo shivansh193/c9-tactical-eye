@@ -10,7 +10,7 @@ from pydantic import BaseModel
 
 from tacticaleye_pipeline.config import db_path
 
-from . import uploads
+from . import reports, uploads
 from .antistrat import Tendency, anti_strat
 from .drift import Drift, drift
 from .executes import Library, executes
@@ -225,6 +225,8 @@ def get_round_plan(
     if not (filters.team_id and filters.side and filters.buy_type):
         raise HTTPException(422, "team_id, side and buy_type are required")
     return round_plan(db, filters)
+
+app.include_router(reports.router(get_db))
 
 
 # A hosted build serves the exported dashboard from the same origin. Mounted

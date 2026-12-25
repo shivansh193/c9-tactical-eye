@@ -6,7 +6,6 @@ from math import ceil
 import duckdb
 import numpy as np
 from pydantic import BaseModel, Field
-from sklearn.cluster import DBSCAN
 
 from .areas import area_of
 from .heatmap import Filters, player_round_filter
@@ -41,6 +40,7 @@ class Cluster(BaseModel):
 
 
 def utility_clusters(db: duckdb.DuckDBPyConnection, f: Filters) -> list[Cluster]:
+    from sklearn.cluster import DBSCAN  # slow to load, so only when needed
     where, params = player_round_filter(f)
     joins = """
         JOIN games g ON g.id = r.game_id

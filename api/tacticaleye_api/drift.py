@@ -14,7 +14,6 @@ from statistics import mean
 
 import duckdb
 from pydantic import BaseModel
-from scipy.stats import ks_2samp
 
 AFTER = 5  # matches after a possible shift
 BEFORE = 15  # at most this many before it
@@ -173,6 +172,7 @@ def _load(db: duckdb.DuckDBPyConnection, team: str):
 def moves_at(habits: list[dict[str, float]], i: int,
              expected: list[dict[str, float]] | None = None) -> list[Move]:
     """Habits that differ between the matches from i on and those just before."""
+    from scipy.stats import ks_2samp  # slow to load, so only when needed
     before, after = habits[max(0, i - BEFORE):i], habits[i:i + AFTER]
     offsets = expected or [{}] * len(habits)
     base_before, base_after = offsets[max(0, i - BEFORE):i], offsets[i:i + AFTER]

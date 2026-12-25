@@ -6,7 +6,8 @@ The Execute mode shows repeated attack patterns and Predict estimates a round's 
 Self scores how readable a team's own habits are and flags recent changes.
 Drift marks the points in a team's history where several habits changed at once.
 On macOS, XGBoost needs OpenMP (`brew install libomp`).
-The Report mode is not built. Minimaps load from valorant-api.com, so the dashboard needs a connection.
+Report writes a scouting brief with a model on Amazon Bedrock and is off unless
+configured (see [docs/hosting.md](docs/hosting.md)). Minimaps load from valorant-api.com, so the dashboard needs a connection.
 
 ## Setup
 

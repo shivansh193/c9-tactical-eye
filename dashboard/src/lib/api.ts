@@ -34,6 +34,7 @@ export type Uploads = {
   matches: number;
   added: number;
   max_bytes: number;
+  reports: boolean;
   maps: string[];
 };
 export type Added = { series_id: string; date: string; teams: string[]; maps: string[]; rounds: number };
@@ -67,10 +68,14 @@ export function onDataChange(listener: () => void): () => void {
 }
 
 async function send<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_URL}${path}`, {
-    ...init,
-    headers: { "X-Sandbox": sandbox() },
-  });
+  const request = () =>
+    fetch(`${API_URL}${path}`, { ...init, headers: { "X-Sandbox": sandbox() } });
+  let response = await request();
+  // A serverless host answers 503 while a new instance starts. Reads are safe to repeat.
+  for (let wait = 2; wait <= 8 && response.status === 503 && !init?.method; wait *= 2) {
+    await new Promise((resolve) => setTimeout(resolve, wait * 1000));
+    response = await request();
+  }
   if (!response.ok) {
     const body = await response.json().catch(() => null);
     throw new Error(typeof body?.detail === "string" ? body.detail : `Failed (${response.status})`);
@@ -91,6 +96,9 @@ export const addMatch = (file: File | null, map: string) =>
     method: "POST",
     body: file,
   });
+export type Report = { text: string; cached: boolean; model: string };
+export const writeReport = (map: string, team: string) =>
+  send<Report>(`/report?${new URLSearchParams({ map, team_id: team })}`, { method: "POST" });
 export const resetMatches = () => change<Uploads>("/sandbox", { method: "DELETE" });
 export const sampleFileUrl = (map: string) =>
   `${API_URL}/matches/sample-file?map=${encodeURIComponent(map)}`;

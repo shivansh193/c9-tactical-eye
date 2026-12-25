@@ -13,7 +13,6 @@ from statistics import median
 import duckdb
 import numpy as np
 from pydantic import BaseModel
-from sklearn.cluster import DBSCAN
 
 from .heatmap import Filters, player_round_filter
 from .maps import to_image
@@ -176,6 +175,7 @@ def operators(db: duckdb.DuckDBPyConnection, f: Filters) -> list[Operator]:
 
 
 def operator_profile(db: duckdb.DuckDBPyConnection, f: Filters) -> Profile | None:
+    from sklearn.cluster import DBSCAN  # slow to load, so only when needed
     players, teams, cohort, names = _summaries(db, f)
     rounds = players.get(f.player_id)
     if not rounds:

@@ -55,11 +55,57 @@ def _sandbox_path(sandbox: str) -> Path:
     return _sandbox_dir() / f"{name}.duckdb"
 
 
+# A serverless host runs many instances that share no disk, so with a bucket set
+# the visitor's copy lives in S3 and the local file is only a cache of it.
+def _bucket() -> str | None:
+    return os.environ.get("TACTICALEYE_BUCKET")
+
+
+def _s3():
+    import boto3  # only needed when hosted
+
+    return boto3.client("s3")
+
+
+def _has_copy(own: Path) -> bool:
+    """Whether this visitor has their own copy, fetched and current if remote."""
+    if not _bucket():
+        return own.exists()
+    from botocore.exceptions import ClientError
+
+    s3, key, marker = _s3(), f"sandboxes/{own.name}", own.with_suffix(".etag")
+    try:
+        etag = s3.head_object(Bucket=_bucket(), Key=key)["ETag"]
+    except ClientError as error:
+        if error.response["ResponseMetadata"]["HTTPStatusCode"] != 404:
+            raise
+        own.unlink(missing_ok=True)  # reset elsewhere
+        return False
+    if not (own.exists() and marker.exists() and marker.read_text() == etag):
+        own.parent.mkdir(parents=True, exist_ok=True)
+        s3.download_file(_bucket(), key, str(own))
+        marker.write_text(etag)
+    return True
+
+
+def _save_copy(own: Path) -> None:
+    if _bucket():
+        s3, key = _s3(), f"sandboxes/{own.name}"
+        s3.upload_file(str(own), _bucket(), key)
+        own.with_suffix(".etag").write_text(s3.head_object(Bucket=_bucket(), Key=key)["ETag"])
+
+
+def _drop_copy(own: Path) -> None:
+    if _bucket():
+        _s3().delete_object(Bucket=_bucket(), Key=f"sandboxes/{own.name}")
+    own.unlink(missing_ok=True)
+
+
 def connect(sandbox: str | None) -> duckdb.DuckDBPyConnection:
     """The database this request should read."""
     if mode() == "sandbox" and sandbox:
         own = _sandbox_path(sandbox)
-        if own.exists():
+        if _has_copy(own):
             return duckdb.connect(str(own))
     path = db_path()
     if not path.exists():
@@ -80,7 +126,7 @@ def _writable(sandbox: str | None) -> Path:
     own = _sandbox_path(sandbox)
     if mode() == "local":
         return db_path()
-    if not own.exists():
+    if not _has_copy(own):
         own.parent.mkdir(parents=True, exist_ok=True)
         others = sorted(own.parent.glob("*.duckdb"), key=lambda p: p.stat().st_mtime)
         for old in others[: max(0, len(others) - MAX_SANDBOXES + 1)]:
@@ -103,6 +149,7 @@ class Status(BaseModel):
     matches: int
     added: int  # matches this visitor added (sandbox mode)
     max_bytes: int
+    reports: bool  # written scouting reports are available
     maps: list[str]  # maps with at least one match
 
 
@@ -120,29 +167,35 @@ def status(x_sandbox: Sandbox = None) -> Status:
     try:
         matches = con.execute("SELECT count(*) FROM series").fetchone()[0]
         added = 0
-        if mode() == "sandbox" and x_sandbox and _sandbox_path(x_sandbox).exists():
+        if mode() == "sandbox" and x_sandbox and _has_copy(_sandbox_path(x_sandbox)):
             with duckdb.connect(str(db_path()), read_only=True) as base:
                 added = matches - base.execute("SELECT count(*) FROM series").fetchone()[0]
         maps = [r[0].title() for r in con.execute("SELECT DISTINCT map FROM games").fetchall()]
         return Status(mode=mode(), sample=_is_sample(con), matches=matches, added=added,
-                      max_bytes=LIMITS.get(mode(), (0, 0))[0], maps=sorted(maps))
+                      max_bytes=LIMITS.get(mode(), (0, 0))[0],
+                      reports=bool(os.environ.get("TACTICALEYE_REPORT_MODEL")), maps=sorted(maps))
     finally:
         con.close()
 
 
 def _add(data: bytes, sandbox: str | None, event: str) -> Added:
     with _writing:
-        path = _writable(sandbox)
-        if mode() == "sandbox" and status(sandbox).added >= MAX_ADDED:
+        # Counted before the copy is made: looking for a copy that has not been
+        # saved to S3 yet would discard it.
+        if mode() == "sandbox" and sandbox and status(sandbox).added >= MAX_ADDED:
             raise HTTPException(429, "Match limit reached. Reset to start again.")
+        path = _writable(sandbox)
         with duckdb.connect(str(path)) as con:
             try:
-                return Added(**import_match(con, io.BytesIO(data),
-                                            max_bytes=LIMITS[mode()][1], event=event))
+                added = Added(**import_match(con, io.BytesIO(data),
+                                             max_bytes=LIMITS[mode()][1], event=event))
             except DuplicateMatch as error:
                 raise HTTPException(409, str(error)) from None
             except BadMatchFile as error:
                 raise HTTPException(422, str(error)) from None
+        if mode() == "sandbox":
+            _save_copy(path)  # after closing, so the file is complete
+        return added
 
 
 @router.post("/matches")
@@ -202,5 +255,5 @@ def reset(x_sandbox: Sandbox = None) -> Status:
     if mode() != "sandbox" or not x_sandbox:
         raise HTTPException(409, "There is nothing to reset.")
     with _writing:
-        _sandbox_path(x_sandbox).unlink(missing_ok=True)
+        _drop_copy(_sandbox_path(x_sandbox))
     return status(x_sandbox)

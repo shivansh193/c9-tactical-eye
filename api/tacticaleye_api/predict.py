@@ -6,7 +6,6 @@ from pathlib import Path
 
 import duckdb
 import numpy as np
-import xgboost as xgb
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
@@ -56,13 +55,15 @@ class Plan(BaseModel):
 
 
 @lru_cache(maxsize=1)
-def _load(directory: Path, modified: float) -> xgb.XGBClassifier:
+def _load(directory: Path, modified: float):
+    import xgboost as xgb  # slow to load, so only when needed
+
     model = xgb.XGBClassifier()
     model.load_model(directory / "round_model.json")
     return model
 
 
-def _model() -> xgb.XGBClassifier:
+def _model():
     path = model_dir() / "round_model.json"
     if not path.exists():
         raise HTTPException(503, "No model. Run: python -m tacticaleye_pipeline.train")

@@ -15,3 +15,11 @@ body {
   background: var(--color-base);
   color: var(--color-ink);
 }
+
+/* "Save as PDF" prints the report alone, dark on white. */
+@media print {
+  body * { visibility: hidden; }
+  #report, #report * { visibility: visible; color: #000; }
+  #report { position: absolute; inset: 0 auto auto 0; width: 100%; }
+  body, .h-dvh { background: #fff; height: auto; overflow: visible; }
+}

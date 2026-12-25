@@ -1,12 +1,14 @@
 import io
 import uuid
 from datetime import datetime
+from pathlib import Path
 
 import duckdb
 import pytest
 import zstandard
 from fastapi.testclient import TestClient
 
+from tacticaleye_api import uploads
 from tacticaleye_api.main import app
 from tacticaleye_pipeline import sample
 from tacticaleye_pipeline.db import init_db
@@ -81,3 +83,44 @@ def test_uploads_need_a_well_formed_header(base, monkeypatch):
     good = {"X-Sandbox": str(uuid.uuid4())}
     assert client.post("/matches", content=feed("sample-t2"), headers=good).status_code == 200
     assert client.get("/uploads").json()["matches"] == 2
+
+
+class FakeS3:
+    """The four calls uploads.py makes, kept in a dictionary."""
+
+    def __init__(self):
+        self.objects = {}
+
+    def head_object(self, Bucket, Key):
+        from botocore.exceptions import ClientError
+
+        if Key not in self.objects:
+            raise ClientError({"ResponseMetadata": {"HTTPStatusCode": 404}}, "HeadObject")
+        return {"ETag": str(hash(self.objects[Key]))}
+
+    def upload_file(self, path, bucket, key):
+        self.objects[key] = Path(path).read_bytes()
+
+    def download_file(self, bucket, key, path):
+        Path(path).write_bytes(self.objects[key])
+
+    def delete_object(self, Bucket, Key):
+        self.objects.pop(Key, None)
+
+
+def test_copies_in_s3_follow_the_visitor_between_instances(base, tmp_path, monkeypatch):
+    pytest.importorskip("botocore")
+    s3 = FakeS3()
+    monkeypatch.setattr(uploads, "_s3", lambda: s3)
+    monkeypatch.setenv("TACTICALEYE_BUCKET", "test")
+    monkeypatch.setenv("TACTICALEYE_UPLOADS", "sandbox")
+    client = TestClient(app)
+    mine = {"X-Sandbox": str(uuid.uuid4())}
+    for number, series_id in enumerate(["sample-t2", "sample-t3"], 2):
+        # A different instance has its own empty disk.
+        monkeypatch.setenv("TACTICALEYE_SANDBOXES", str(tmp_path / series_id))
+        assert client.post("/matches", content=feed(series_id), headers=mine).status_code == 200
+        assert client.get("/uploads", headers=mine).json()["matches"] == number
+    assert client.delete("/sandbox", headers=mine).json()["matches"] == 1
+    monkeypatch.setenv("TACTICALEYE_SANDBOXES", str(tmp_path / "sample-t2"))
+    assert client.get("/uploads", headers=mine).json()["matches"] == 1

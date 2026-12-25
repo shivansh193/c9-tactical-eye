@@ -10,7 +10,6 @@ from collections import Counter, defaultdict
 import duckdb
 import numpy as np
 from pydantic import BaseModel
-from sklearn.cluster import HDBSCAN
 
 from . import dtw
 from .areas import area_of, site_of
@@ -140,6 +139,7 @@ def _name(site: str | None, members: list[list], map_name: str) -> str:
 
 
 def executes(db: duckdb.DuckDBPyConnection, f: Filters) -> Library:
+    from sklearn.cluster import HDBSCAN  # slow to load, so only when needed
     rounds, plants, events = _load(db, f)
     ids = [r for r in rounds if len(events.get(r, ())) >= MIN_EVENTS]
     empty = Library(executes=[], attack_rounds=len(rounds), analysed=len(ids), assigned=0)

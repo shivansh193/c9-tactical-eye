@@ -32,6 +32,7 @@ import ExecutePanel, { describe } from "./ExecutePanel";
 import Matches from "./Matches";
 import OperatorPanel from "./OperatorPanel";
 import Predictor from "./Predictor";
+import ReportPanel from "./ReportPanel";
 import SelfPanel from "./SelfPanel";
 import UtilityPanel, { when } from "./UtilityPanel";
 
@@ -78,7 +79,7 @@ function Picker(props: {
 const EMPTY = { player: "", agent: "", side: "", buy_type: "", since: "", until: "" };
 
 export default function Scout() {
-  const [view, setView] = useState<(typeof VIEWS)[number][0] | "execute" | "predict" | "self" | "drift">("heatmap");
+  const [view, setView] = useState<(typeof VIEWS)[number][0] | "execute" | "predict" | "self" | "drift" | "report">("heatmap");
   const [play, setPlay] = useState(0);
   const [spot, setSpot] = useState<number | null>(null);
   const [operator, setOperator] = useState("");
@@ -146,7 +147,7 @@ export default function Scout() {
     view === "drift" && !SNAPSHOT_MODE && selectedTeam ? `/drift?team_id=${selectedTeam}` : null,
   );
   // Predict, Self and Drift fill the page instead of drawing on the map.
-  const fullPage = view === "predict" || view === "self" || view === "drift";
+  const fullPage = view === "predict" || view === "self" || view === "drift" || view === "report";
   const request = {
     self: scout,
     drift,
@@ -156,6 +157,7 @@ export default function Scout() {
     antistrat: antiStrat,
     execute: library,
     predict: heat, // the predictor loads its own data
+    report: heat,
   }[view];
 
   const image = maps.data?.find((m) => m.name === selectedMap)?.image;
@@ -284,8 +286,10 @@ export default function Scout() {
           <ul className="flex flex-wrap gap-1 md:flex-col">
             {MODES.map((mode) => {
               const current =
-                mode === ({ execute: "Execute", predict: "Predict", self: "Self", drift: "Drift" }[view as string] ?? "Scout");
-              const built = ["Scout", "Execute", "Predict", "Self", "Drift"].includes(mode);
+                mode === ({ execute: "Execute", predict: "Predict", self: "Self", drift: "Drift", report: "Report" }[view as string] ?? "Scout");
+              const built =
+                ["Scout", "Execute", "Predict", "Self", "Drift"].includes(mode) ||
+                (mode === "Report" && !!uploads.data?.reports);
               const available = built && !(SNAPSHOT_MODE && mode === "Drift");
               return (
                 <li key={mode}>
@@ -305,7 +309,7 @@ export default function Scout() {
                         mode === "Execute" ? "execute"
                           : mode === "Predict" ? "predict"
                             : mode === "Self" ? "self"
-                              : mode === "Drift" ? "drift" : "heatmap",
+                              : mode === "Drift" ? "drift" : mode === "Report" ? "report" : "heatmap",
                       );
                       // Self-scouting is about us until another team is picked.
                       const us = teams.data?.find((t) => t.name === "Cloud9");
@@ -358,6 +362,14 @@ export default function Scout() {
             ))}
           </div>
 
+          {view === "report" && (
+            <ReportPanel
+              key={`${selectedTeam}-${selectedMap}-${uploads.data?.matches}`}
+              map={selectedMap}
+              team={selectedTeam}
+              teamName={teamName}
+            />
+          )}
           {view === "predict" && (
             <Predictor map={selectedMap} team={selectedTeam} teams={teams.data ?? []} />
           )}
@@ -500,7 +512,7 @@ export default function Scout() {
         </main>
       </div>
 
-      <footer className={view === "predict" || view === "drift" ? "hidden" : "flex flex-wrap items-center gap-2 border-t border-line p-3"}>
+      <footer className={view === "predict" || view === "drift" || view === "report" ? "hidden" : "flex flex-wrap items-center gap-2 border-t border-line p-3"}>
         {!SNAPSHOT_MODE && (view === "heatmap" || view === "utility") && (
           <>
         <Picker

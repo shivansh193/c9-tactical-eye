@@ -1,0 +1,25 @@
+# The public demo on AWS Lambda, on invented matches only. See .dockerignore.
+FROM node:24-slim AS site
+WORKDIR /app
+COPY dashboard/package.json dashboard/package-lock.json ./
+RUN npm ci
+COPY dashboard/ ./
+ENV STATIC_EXPORT=1 NEXT_PUBLIC_API_URL="" NEXT_TELEMETRY_DISABLED=1
+RUN npm run build
+
+FROM public.ecr.aws/lambda/python:3.13
+RUN dnf install -y libgomp && dnf clean all
+COPY pyproject.toml ./
+COPY pipeline/ pipeline/
+COPY api/ api/
+# xgboost pulls in GPU libraries that Lambda cannot use.
+RUN pip install --no-cache-dir . mangum boto3 && \
+    for p in $(pip list --format=freeze | grep -i '^nvidia' | cut -d= -f1); do pip uninstall -y "$p"; done
+RUN python -m tacticaleye_pipeline.sample --out /var/task/data
+COPY --from=site /app/out /var/task/site/
+ENV TACTICALEYE_DB=/var/task/data/sample.duckdb \
+    TACTICALEYE_UPLOADS=sandbox \
+    TACTICALEYE_SANDBOXES=/tmp/sandboxes \
+    TACTICALEYE_SITE=/var/task/site \
+    HOME=/tmp
+CMD ["tacticaleye_api.lambda_handler.handler"]

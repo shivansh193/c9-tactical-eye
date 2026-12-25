@@ -30,3 +30,7 @@ dashboard/public/snapshot/
 # Invented sample data and visitor copies
 data/sample/
 data/sandboxes/
+
+# CDK
+infra/node_modules/
+infra/cdk.out/
